@@ -302,6 +302,7 @@ TRIM_PRIORITY = {
     "gemini": 30,
     "claude": 30,
     "gcp": 30,
+    "cache_alert": 25,
 }
 
 
@@ -844,11 +845,12 @@ def _build_tiered_capsules(
             if ttl_full:
                 tiers.append([(L["cache"], "lbl"), (pct_1, v_role), (" ∙ ", "dim"), (ttl_full, ttl_role)])
                 tiers.append([(pct_1, v_role), (" ", "dim"), (ttl_short, ttl_role)])
+                tiers.append([(pct_0, v_role), (" ", "dim"), (ttl_short, ttl_role)])
             else:
                 tiers.append([(L["cache"], "lbl"), (pct_1, v_role)])
             tiers.append([(pct_1, v_role)])
             tiers.append([(pct_0, v_role)])
-            _reg("cache", IC["cache"], tiers, c_slot)
+            _reg("cache", IC["cache"], tiers, c_slot, trim_key="cache_alert" if c_slot in ("warn", "alert") else "cache")
         elif ctx_info["pct"] is not None:
             _reg("cache", IC["cache"], [[(L["cache"], "lbl"), ("--", "dim")], [("--", "dim")]], "muted")
 
@@ -1031,12 +1033,11 @@ def _build_tiered_capsules(
                 low_5h = p5 is not None and p5 < 20.0
                 rst_part = [(f"(↻{cm.fmt_duration(rem_s)})", "acc")] if (low_5h and rem_s and rem_s > 0) else []
 
-                # Smart silent folding for untouched inactive full pools (both 5h & 7d == 100%)
+                # Smart silent folding for untouched inactive full pools (both 5h & W == 100%)
                 both_full = (p5 is not None and p5 >= 99.95) and (pwk is None or pwk >= 99.95)
                 if not is_active and both_full and not over:
                     tiers = [
                         [(f"{name} ", "dim"), (L["full"], "lbl")],
-                        [(f"{name} ", "dim"), ("100%", "lbl")],
                         [("100%", "dim")],
                     ]
                     _reg(cap_id, icon, tiers, "idle", bold_val=False, trim_key=f"{cap_id}_idle")
@@ -1054,18 +1055,21 @@ def _build_tiered_capsules(
                 if is_active:
                     if wide_quota:
                         # Wide desktop (>=100c): clean 5h / W (reset countdown surfaces only if 5h < 20%)
-                        t4 = [(f"{name}{act_mark} ", lbl_role), ("5h ", "dim"), (p5_ex, v_role), *rst_part, *eta_part]
+                        t4 = [(f"{name}{act_mark} ", lbl_role), ("5h ", "dim"), (p5_ex, v_role), *rst_part]
                         if pwk_ex is not None:
                             t4 += [(" ∙ W ", "dim"), (pwk_ex, v_role)]
+                        t4 += eta_part
                         tiers.append(t4)
                     # Dual-pool friendly split tier (no 5h / W; reset countdown still surfaces on <20% red alert)
-                    t3 = [(f"{name}{act_mark} ", lbl_role), (p5_1dp, v_role), *rst_part, *eta_part]
+                    t3 = [(f"{name}{act_mark} ", lbl_role), (p5_1dp, v_role), *rst_part]
                     if pwk_1dp is not None:
                         t3 += [("∙", "dim"), (pwk_1dp, v_role)]
+                    t3 += eta_part
                     tiers.append(t3)
-                    t2 = [(f"{short_name}{act_mark} ", lbl_role), (p5_1dp, v_role), *rst_part, *eta_part]
+                    t2 = [(f"{short_name}{act_mark} ", lbl_role), (p5_1dp, v_role), *rst_part]
                     if pwk_1dp is not None:
                         t2 += [("∙", "dim"), (pwk_1dp, v_role)]
+                    t2 += eta_part
                     tiers.append(t2)
                     t1 = ([(act_mark, lbl_role)] if act_mark else []) + [(p5_int, v_role), *rst_part]
                     if pwk_int is not None:
@@ -1076,17 +1080,20 @@ def _build_tiered_capsules(
                 else:
                     # Inactive non-full pool: stays compact & dimmed
                     if wide_quota:
-                        t4 = [(f"{name} 5h ", "dim"), (p5_1dp, v_role), *eta_part]
+                        t4 = [(f"{name} 5h ", "dim"), (p5_1dp, v_role)]
                         if pwk_1dp is not None:
                             t4 += [(" ∙ W ", "dim"), (pwk_1dp, v_role)]
+                        t4 += eta_part
                         tiers.append(t4)
-                    t3 = [(f"{name} ", "dim"), (p5_1dp, v_role), *eta_part]
+                    t3 = [(f"{name} ", "dim"), (p5_1dp, v_role)]
                     if pwk_1dp is not None:
                         t3 += [("∙", "dim"), (pwk_1dp, v_role)]
+                    t3 += eta_part
                     tiers.append(t3)
-                    t2 = [(f"{short_name} ", "dim"), (p5_int, v_role), *eta_part]
+                    t2 = [(f"{short_name} ", "dim"), (p5_int, v_role)]
                     if pwk_int is not None:
                         t2 += [("∙", "dim"), (pwk_int, v_role)]
+                    t2 += eta_part
                     tiers.append(t2)
                     t1 = [(p5_int, v_role)]
                     if pwk_int is not None:
@@ -1133,13 +1140,13 @@ def _build_tiered_capsules(
                     [(f"{pc}∙{gc}", "val")],
                 ], "base")
 
-    # 6. Pure-stdin Agent Approval / Error (elevated to alert strip) & Orchestrator badge
+    # 6. Pure-stdin Agent Approval / Error (priority=-1 outranks background watchdog alerts) & Orchestrator badge
     agent_state = str(payload.get("agent_state") or "").lower()
     m_disp = str(model_obj.get("display_name") or model_obj.get("id") or "")
     if "confirm" in agent_state or "approv" in agent_state or "needs" in agent_state:
-        stdin_alerts.append({"level": "alert", "msg": L["approval"], "priority": 0})
+        stdin_alerts.append({"level": "alert", "msg": L["approval"], "priority": -1})
     elif "error" in agent_state:
-        stdin_alerts.append({"level": "alert", "msg": L["error"], "priority": 0})
+        stdin_alerts.append({"level": "alert", "msg": L["error"], "priority": -1})
     elif "orchestrator" in m_disp.lower():
         short_m = cm.truncate_to_width(m_disp.replace("Orchestrator", "Orch"), 18)
         _reg("orch", IC["orch"], [[(short_m, "val")], [("Orch", "val")]], "ctx")
@@ -1474,9 +1481,12 @@ def render_statusline(
     top_rule = f"{left_inset}\x1b[38;2;{pal['sep']}m{'─' * eff_cols}{RST}" if has_tc else f"{left_inset}{'-' * eff_cols}"
     mid_rule = f"{left_inset}\x1b[38;2;{pal['sep']}m{'╌' * eff_cols}{RST}" if has_tc else f"{left_inset}{'-' * eff_cols}"
 
-    if line_gap == "blank" and len(rendered_rows) > 1:
+    # Auto-collapse blank spacer on narrow/3+ row mobile layouts so height never explodes to 5-6 lines
+    eff_line_gap = "none" if (len(rendered_rows) >= 3 or eff_cols < 46) else line_gap
+
+    if eff_line_gap == "blank" and len(rendered_rows) > 1:
         body = "\n\n".join(rendered_rows)
-    elif line_gap == "rule" and len(rendered_rows) > 1:
+    elif eff_line_gap == "rule" and len(rendered_rows) > 1:
         body = f"\n{mid_rule}\n".join(rendered_rows)
     else:
         body = "\n".join(rendered_rows)
@@ -1493,10 +1503,14 @@ def render_statusline(
     all_alerts = sorted([*stdin_alerts, *disk_alerts], key=lambda a: (a.get("priority", 2), a.get("msg", "")))
     if all_alerts:
         icon_pack_name = str(cfg.get("icons") or "unicode").lower()
+        if not has_tc and icon_pack_name == "nerd":
+            icon_pack_name = "unicode"
         IC = ICON_PACKS.get(icon_pack_name, ICON_PACKS["unicode"])
         a_items = []
         used_w = 0
-        chrome_a = 2 if (has_tc and render_style in ("pill_flat", "pill_round", "capsule", "powerline", "pill")) else 0
+        pill_alert_bg = has_tc and render_style in ("pill_flat", "pill_round", "capsule", "powerline", "pill")
+        # Every alert wrapper adds 2 cols (' txt ', '\ue0b6txt\ue0b4', or '[txt]')
+        chrome_a = 2
         for a in all_alerts:
             lv = a.get("level", "warn")
             raw_msg = str(a.get("msg") or "").strip()
@@ -1514,6 +1528,8 @@ def render_statusline(
             a_items.append((lv, txt))
             used_w += add_w
         if a_items:
+            if eff_line_gap == "blank" and pill_alert_bg and out_lines:
+                out_lines.append("")
             if has_tc:
                 a_rendered = []
                 for lv, txt in a_items:
@@ -1521,7 +1537,7 @@ def render_statusline(
                     abg, afg = pal[aslot][0], pal[aslot][1]
                     if render_style == "pill_round":
                         a_rendered.append(f"\x1b[0;38;2;{abg}m\ue0b6\x1b[48;2;{abg};1;38;2;{afg}m{txt}\x1b[0;38;2;{abg}m\ue0b4{RST}")
-                    elif chrome_a == 2:
+                    elif pill_alert_bg:
                         a_rendered.append(f"\x1b[0;48;2;{abg};1;38;2;{afg}m {txt} {RST}")
                     else:
                         a_rendered.append(f"\x1b[0;1;38;2;{afg}m[{txt}]{RST}")

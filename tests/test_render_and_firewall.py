@@ -267,6 +267,108 @@ class TestRenderAndFirewall(unittest.TestCase):
             for line in (*out40_2, *out40_3):
                 self.assertLessEqual(cm.disp_width(strip_ansi(line)), 39)
 
+    def test_qa_audit_regressions_all_6_fixes(self) -> None:
+        now = cm.parse_iso_epoch("2026-12-20T00:04:10Z")
+        assert now is not None
+        with tempfile.TemporaryDirectory() as td:
+            tp = Path(td) / "transcript.jsonl"
+            tp.write_text(
+                json.dumps({"step_index": 1, "type": "PLANNER_RESPONSE", "status": "DONE", "created_at": "2026-12-20T00:00:00Z", "input_tokens": 1150, "cache_read_tokens": 100000, "output_tokens": 80})
+                + "\n"
+                + json.dumps({"step_index": 2, "type": "TOOL_CALL", "status": "DONE", "created_at": "2026-12-20T00:00:10Z"})
+                + "\n",
+                encoding="utf-8",
+            )
+            os.utime(tp, (now, now))
+            p_base = {
+                "transcript_path": str(tp),
+                "agent_state": "waiting_approval",
+                "model": {"id": "Gemini 4 Neon (High)", "display_name": "Gemini 4 Neon (High)"},
+                "context_window": {"used_percentage": 88.0, "total_input_tokens": 450_000, "total_output_tokens": 20_000, "context_window_size": 1_048_576},
+                "exceeds_200k_tokens": True,
+                "quota": {
+                    "gemini-5h": {"remaining_fraction": 0.15, "reset_in_seconds": 5400},
+                    "gemini-weekly": {"remaining_fraction": 0.27, "reset_in_seconds": 259200},
+                    "3p-5h": {"remaining_fraction": 1.0},
+                    "3p-weekly": {"remaining_fraction": 1.0},
+                },
+            }
+            env_tc = {"FAIZ_STATUSLINE_NO_BG": "1", "COLORTERM": "truecolor"}
+            long_alert = [{"level": "alert", "msg": "! VERY LONG WATCHDOG ALERT MESSAGE", "priority": 0}]
+
+            # Fix 1 & 2: Alert brackets counted in width at 36c + no Nerd PUA leak in ansi
+            for theme, style in (("ansi", "pill_flat"), ("google", "stream"), ("google", "outline"), ("google", "pill_flat")):
+                out = render_statusline(
+                    dict(p_base, terminal_width=36),
+                    cfg={"theme": theme, "style": style, "icons": "nerd", "line_gap": "blank"},
+                    usage={},
+                    alerts=long_alert,
+                    env=env_tc,
+                    now_ts=now,
+                )
+                for line in out.splitlines():
+                    self.assertLessEqual(cm.disp_width(strip_ansi(line)), 35, f"Alert overflow {theme}/{style}: {strip_ansi(line)!r}")
+                if theme == "ansi":
+                    self.assertNotIn("\U000f0026", out)
+                    self.assertIn("⚑", out)
+
+            # Fix 3: ETA never jams into '∙' at 68c or 138c
+            for w in (68, 138):
+                out_eta = strip_ansi(render_statusline(
+                    dict(p_base, terminal_width=w),
+                    cfg={"theme": "google", "style": "pill_flat", "line_gap": "blank"},
+                    usage={},
+                    alerts=[],
+                    env=env_tc,
+                    now_ts=now,
+                ))
+                self.assertIn("↑~", out_eta)
+                self.assertNotIn("!∙", out_eta, f"ETA jammed into separator at w={w}: {out_eta!r}")
+
+            # Fix 4: Cold cache warning survives at 36c
+            out36_cold = strip_ansi(render_statusline(
+                dict(p_base, terminal_width=36),
+                cfg={"theme": "google", "style": "pill_flat", "line_gap": "none"},
+                usage={},
+                alerts=[],
+                env=env_tc,
+                now_ts=now,
+            ))
+            self.assertIn("cold!", out36_cold, f"cold! dropped at 36c: {out36_cold!r}")
+
+            # Fix 5: mobile_rows=3 + line_gap=blank collapses to 3 lines at 40c; 68c pill_flat keeps blank line before alert
+            out40_m3 = render_statusline(
+                dict(p_base, terminal_width=40, agent_state="idle"),
+                cfg={"theme": "google", "style": "pill_flat", "line_gap": "blank", "mobile_rows": "3"},
+                usage={},
+                alerts=[],
+                env=env_tc,
+                now_ts=now,
+            ).splitlines()
+            self.assertEqual(len(out40_m3), 3, f"Mobile 3-row must not explode with blank gaps: {out40_m3!r}")
+
+            out68_alert = render_statusline(
+                dict(p_base, terminal_width=68),
+                cfg={"theme": "google", "style": "pill_flat", "line_gap": "blank"},
+                usage={},
+                alerts=long_alert,
+                env=env_tc,
+                now_ts=now,
+            ).splitlines()
+            self.assertEqual(out68_alert[1], "")
+            self.assertEqual(out68_alert[3], "", f"Expected blank gap before alert pill strip: {out68_alert!r}")
+
+            # Fix 6: APPROVAL REQUIRED outranks watchdog at 36c
+            out36_prio = strip_ansi(render_statusline(
+                dict(p_base, terminal_width=36),
+                cfg={"theme": "google", "style": "pill_flat", "line_gap": "none"},
+                usage={},
+                alerts=[{"level": "alert", "msg": "! OPS WATCHDOG STALE", "priority": 0}],
+                env=env_tc,
+                now_ts=now,
+            ))
+            self.assertIn("APPROVAL REQUIRED", out36_prio, f"Approval must outrank watchdog at 36c: {out36_prio!r}")
+
     def test_property_sweep_width_invariant_sub_and_gcp(self) -> None:
         sub_p = json.loads((FIXTURES / "agy_1_6_1_near_limit.json").read_text(encoding="utf-8"))
         for mode_env in (
