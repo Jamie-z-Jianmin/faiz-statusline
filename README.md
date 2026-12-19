@@ -12,8 +12,8 @@
 - **Resilient `stdin` Protocol (`agy#698` Safe)**: 1.0s `select` deadline + immediate early exit as soon as a complete JSON object parses (never hangs on unclosed stdin), plus clean `EPIPE` exit.
 - **High-Signal Native Telemetry (Zero Extra Network I/O)**:
   - **Single Effective Context Ceiling**: Clean effective percentage (`56% !200k`, zero cluttered bars or redundant token ratios) inferring `agy`'s server auto-compact budget + `>200k` warning badge.
-  - **Prompt Cache Live 5m TTL Countdown**: Surfaces hit %, cached token volume, and real remaining 5-minute TTL (`4m42s` → `cold!`).
-  - **Silent-When-Healthy Inline Quota Pace & Run-Out ETA**: Shows 5h/7d Gemini & 3P quotas; distinguishes the active pool via tinted Google Material 3 surfaces (zero redundant `*`), silently folds untouched inactive `100%` pools, and surfaces `↑~ETA!` only when burn rate exceeds `1.05×` or remaining `<20%`.
+  - **Silent-When-Healthy Prompt Cache TTL**: Shows clean hit % when warm (`⧉ Cache 99.4%`); surfaces remaining `TTL` countdown only when cooling (`3–4m`) and `cold!` at `≥4m`.
+  - **Silent-When-Healthy Inline Quota Pace & Reset Fallback**: Shows 5h/W Gemini & 3P quotas; distinguishes the active pool via tinted Google Material 3 surfaces (zero redundant `*`), silently folds untouched inactive `100%` pools, surfaces `(↻reset)` only on red alert (`<20%`), and surfaces `↑~ETA!` only when burn rate exceeds `1.05×`.
   - **Isolated GCP ADC 60s Rate (`AGY_ADC_AUTH=1`)**: Switches Row 2 to multi-process 60s `GCP TPM·RPM·Np`, `!ADC` guard, and GCP 1h/24h burn without touching subscription probes.
   - **Pure `stdin` Approval & Orchestrator Badges**: Elevates waiting-approval/error states to the bottom alert strip and shows Orchestrator state directly from `stdin`.
   - **Extensible Read-Only `alerts.d/*.json` Slot**: Zero lines when healthy; renders at most 1 compact alert strip when external tools drop JSON alert cards (with optional `_watchdog.json` dead-man's switch).

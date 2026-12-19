@@ -823,7 +823,7 @@ def _build_tiered_capsules(
         else:
             _reg("context", IC["context"], [[("Faiz", "val")]], "ctx", bold_val=True)
 
-    # 2. Prompt Cache (Hit % + Hit Tokens + Real 5m TTL Countdown — strictly eaw=N '∙' separator)
+    # 2. Prompt Cache (Silent-When-Healthy: clean hit % when warm; surfaces TTL/cold! only when cooling)
     if m_cache:
         if cache_hit is not None:
             if cache_age is not None and cache_age >= 240:
@@ -835,26 +835,16 @@ def _build_tiered_capsules(
             elif cache_hit < 50:
                 c_slot, ttl_full, ttl_short, ttl_role = "warn", "low!", "!", "acc"
             else:
-                rem_s = cm.fmt_ttl_countdown(cache_age, tight=False)
-                rem_t = cm.fmt_ttl_countdown(cache_age, tight=True)
-                c_slot = "ok"
-                ttl_full = f"TTL {rem_s}" if rem_s else ""
-                ttl_short = rem_t
-                ttl_role = "dim"
+                c_slot, ttl_full, ttl_short, ttl_role = "ok", "", "", "dim"
             v_role = "acc" if c_slot in ("warn", "alert") else "val"
-            hit_str = cm.fmt_tokens(cache_read_tok) if cache_read_tok else ""
             pct_1 = f"{cache_hit:.1f}%"
             pct_0 = f"{int(round(cache_hit))}%"
 
             tiers = []
-            if hit_str and ttl_full and eff_cols >= 100:
-                tiers.append([(L["cache"], "lbl"), (pct_1, v_role), (f" ∙ {hit_str} ∙ ", "dim"), (ttl_full, ttl_role)])
             if ttl_full:
-                tiers.append([(L["cache"], "lbl"), (pct_1, v_role), (" ∙ ", "dim"), (ttl_short if c_slot == "ok" else ttl_full, ttl_role)])
+                tiers.append([(L["cache"], "lbl"), (pct_1, v_role), (" ∙ ", "dim"), (ttl_full, ttl_role)])
                 tiers.append([(pct_1, v_role), (" ", "dim"), (ttl_short, ttl_role)])
             else:
-                if hit_str and eff_cols >= 100:
-                    tiers.append([(L["cache"], "lbl"), (pct_1, v_role), (f" ∙ {hit_str}", "dim")])
                 tiers.append([(L["cache"], "lbl"), (pct_1, v_role)])
             tiers.append([(pct_1, v_role)])
             tiers.append([(pct_0, v_role)])
@@ -862,18 +852,16 @@ def _build_tiered_capsules(
         elif ctx_info["pct"] is not None:
             _reg("cache", IC["cache"], [[(L["cache"], "lbl"), ("--", "dim")], [("--", "dim")]], "muted")
 
-    # 3. Live Token Speed (tok/s + optional last turn output tokens)
+    # 3. Live Token Speed (clean tok/s only; no per-turn output token noise)
     if m_speed:
         if live_tps is not None and live_tps > 0:
             s_slot = "alert" if live_tps < 10 else ("warn" if live_tps < 25 else "base")
             v_role = "acc" if s_slot in ("warn", "alert") else "val"
-            out_str = f" ∙ {cm.fmt_tokens(last_out_tok)} {L['out']}" if (last_out_tok and eff_cols >= 100) else ""
-            tiers = []
-            if out_str:
-                tiers.append([(L["speed"], "lbl"), (f"{live_tps} tok/s", v_role), (out_str, "dim")])
-            tiers.append([(L["speed"], "lbl"), (f"{live_tps} tok/s", v_role)])
-            tiers.append([(f"{live_tps} tok/s", v_role)])
-            tiers.append([(f"{live_tps}t/s", v_role)])
+            tiers = [
+                [(L["speed"], "lbl"), (f"{live_tps} tok/s", v_role)],
+                [(f"{live_tps} tok/s", v_role)],
+                [(f"{live_tps}t/s", v_role)],
+            ]
             _reg("speed", IC["speed"], tiers, s_slot)
         elif ctx_info["pct"] is not None:
             _reg("speed", IC["speed"], [[(L["speed"], "lbl"), ("--", "dim")], [("--", "dim")]], "muted")
@@ -1039,7 +1027,9 @@ def _build_tiered_capsules(
                 v_role = "acc" if slot in ("warn", "alert") else ("val" if is_active else "lbl")
                 lbl_role = "lbl" if is_active else "dim"
                 eta_part = [(f" ↑~{cm.fmt_duration(pace['runs_out_seconds'])}!", "acc")] if (over and pace and pace.get("runs_out_seconds") is not None) else []
-                rst_part = [(f"(↻{cm.fmt_duration(rem_s)})", "dim")] if (rem_s and rem_s > 0) else []
+                # Silent-when-healthy reset countdown: only surface (↻...) when 5h quota is in red alert (<20%)
+                low_5h = p5 is not None and p5 < 20.0
+                rst_part = [(f"(↻{cm.fmt_duration(rem_s)})", "acc")] if (low_5h and rem_s and rem_s > 0) else []
 
                 # Smart silent folding for untouched inactive full pools (both 5h & 7d == 100%)
                 both_full = (p5 is not None and p5 >= 99.95) and (pwk is None or pwk >= 99.95)
@@ -1063,26 +1053,26 @@ def _build_tiered_capsules(
                 tiers = []
                 if is_active:
                     if wide_quota:
-                        # Wide desktop (>=100c): full 5h, (↻reset), W
+                        # Wide desktop (>=100c): clean 5h / W (reset countdown surfaces only if 5h < 20%)
                         t4 = [(f"{name}{act_mark} ", lbl_role), ("5h ", "dim"), (p5_ex, v_role), *rst_part, *eta_part]
                         if pwk_ex is not None:
                             t4 += [(" ∙ W ", "dim"), (pwk_ex, v_role)]
                         tiers.append(t4)
-                    # Dual-pool friendly split tier (no 5h / (↻) / W so Gemini + Claude coexist cleanly)
-                    t3 = [(f"{name}{act_mark} ", lbl_role), (p5_1dp, v_role), *eta_part]
+                    # Dual-pool friendly split tier (no 5h / W; reset countdown still surfaces on <20% red alert)
+                    t3 = [(f"{name}{act_mark} ", lbl_role), (p5_1dp, v_role), *rst_part, *eta_part]
                     if pwk_1dp is not None:
                         t3 += [("∙", "dim"), (pwk_1dp, v_role)]
                     tiers.append(t3)
-                    t2 = [(f"{short_name}{act_mark} ", lbl_role), (p5_1dp, v_role), *eta_part]
+                    t2 = [(f"{short_name}{act_mark} ", lbl_role), (p5_1dp, v_role), *rst_part, *eta_part]
                     if pwk_1dp is not None:
                         t2 += [("∙", "dim"), (pwk_1dp, v_role)]
                     tiers.append(t2)
-                    t1 = ([(act_mark, lbl_role)] if act_mark else []) + [(p5_int, v_role)]
+                    t1 = ([(act_mark, lbl_role)] if act_mark else []) + [(p5_int, v_role), *rst_part]
                     if pwk_int is not None:
                         t1 += [("∙", "dim"), (pwk_int, v_role)]
                     t1 += eta_part
                     tiers.append(t1)
-                    tiers.append(([(act_mark, lbl_role)] if act_mark else []) + [(p5_int, v_role), *eta_part])
+                    tiers.append(([(act_mark, lbl_role)] if act_mark else []) + [(p5_int, v_role), *rst_part, *eta_part])
                 else:
                     # Inactive non-full pool: stays compact & dimmed
                     if wide_quota:
@@ -1118,7 +1108,7 @@ def _build_tiered_capsules(
                 active_slot="cla_active",
             )
 
-    # 5. Session Burn / Secondary Metric
+    # 5. Session Burn / Secondary Metric (clean current-session total; 1h/24h burn stays in GCP mode & faiz-ops)
     if m_sess:
         tot_in = cw_obj.get("total_input_tokens")
         tot_out = cw_obj.get("total_output_tokens")
@@ -1127,16 +1117,12 @@ def _build_tiered_capsules(
         if sec_metric == "burn" and (sess_tok is not None or tok1h is not None):
             b_full = cm.fmt_session_tokens(sess_tok, tight=False) if sess_tok is not None else f"{cm.fmt_tokens(tok1h)}/h"
             b_tight = cm.fmt_session_tokens(sess_tok, tight=True) if sess_tok is not None else f"{cm.fmt_tokens(tok1h)}/h"
-            has_1h = sess_tok is not None and isinstance(tok1h, int) and tok1h > 0
-            tiers = []
-            if has_1h:
-                tiers.append([(L["session"], "lbl"), (b_full, "val"), (f" ∙ 1h {cm.fmt_tokens(tok1h)}", "dim")])
-                tiers.append([(b_full, "val"), (f" ∙ 1h:{cm.fmt_tokens(tok1h)}", "dim")])
-                tiers.append([(b_tight, "val"), (f" 1h:{cm.fmt_tokens(tok1h)}", "dim")])
-            else:
-                tiers.append([(L["session"], "lbl"), (b_full, "val")])
-            tiers.append([(b_full, "val")])
-            tiers.append([(b_tight, "val")])
+            tiers = [
+                [(L["session"], "lbl"), (b_full, "val")],
+                [(L["sess"], "lbl"), (b_full, "val")],
+                [(b_full, "val")],
+                [(b_tight, "val")],
+            ]
             _reg("sessions", IC["sessions"], tiers, "base")
         else:
             pc = usage.get("sub_count")

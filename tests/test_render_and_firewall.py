@@ -210,23 +210,41 @@ class TestRenderAndFirewall(unittest.TestCase):
             self.assertEqual(len(out76_1a), 3)
             self.assertEqual(out76_1a[1], "")
             plain76 = strip_ansi("\n".join(out76_1a))
-            for expected in ("Context 56%", "!200k", "⧉", "Cache 99.2%", "4m42", "Speed 57 tok/s", "Gemini 92.5%∙27.7%", "Claude 84.2%∙76.5%"):
+            for expected in ("Context 56%", "!200k", "⧉", "Cache 99.2%", "Speed 57 tok/s", "Gemini 92.5%∙27.7%", "Claude 84.2%∙76.5%", "771.2K"):
                 self.assertIn(expected, plain76, f"Missing {expected!r} at 76c: {plain76!r}")
-            self.assertNotIn("288K/512K", plain76)
-            self.assertNotIn("5h", plain76)
-            self.assertNotIn("↻", plain76)
+            for absent in ("288K/512K", "5h", "↻", "4m42", " out", "1h:"):
+                self.assertNotIn(absent, plain76, f"Unexpected {absent!r} at 76c: {plain76!r}")
 
-            # Scheme 2 (stream borderless): 1 line at 140c, 2 lines at 76c and 40c
-            out140_2 = render_statusline(
-                dict(base, terminal_width=140),
+            # Cooling cache (200s age -> 1m40s left) & low 5h quota (<20%) MUST surface TTL & reset countdown
+            low_p = dict(base, terminal_width=138)
+            low_p["quota"] = dict(base["quota"], **{"gemini-5h": {"remaining_fraction": 0.15, "reset_in_seconds": 2520}})
+            out_cool = strip_ansi(render_statusline(
+                low_p,
+                cfg={"theme": "google", "style": "stream", "line_gap": "none", "icons": "unicode"},
+                usage={"tokens_1h": 845_000},
+                alerts=[],
+                env=env,
+                now_ts=now + 182,
+            ))
+            self.assertIn("TTL 1m40s", out_cool)
+            self.assertIn("↻42m", out_cool)
+
+            # Scheme 2 (stream borderless): 1 clean line at 138c with BOTH Gemini & Claude full labels
+            out138_2 = render_statusline(
+                dict(base, terminal_width=138),
                 cfg={"theme": "google", "style": "stream", "line_gap": "none", "icons": "unicode"},
                 usage={"tokens_1h": 845_000},
                 alerts=[],
                 env=env,
                 now_ts=now,
             ).splitlines()
-            self.assertEqual(len(out140_2), 1)
-            self.assertLessEqual(cm.disp_width(strip_ansi(out140_2[0])), 139)
+            self.assertEqual(len(out138_2), 1)
+            plain138 = strip_ansi(out138_2[0])
+            self.assertLessEqual(cm.disp_width(plain138), 137)
+            for expected in ("Gemini 5h 92.52% ∙ W 27.68%", "Claude 5h 84.2% ∙ W 76.5%", "Speed 57 tok/s", "Session 771.2K"):
+                self.assertIn(expected, plain138, f"Missing {expected!r} at 138c: {plain138!r}")
+            for absent in ("↻", "4m42", " out", "1h"):
+                self.assertNotIn(absent, plain138, f"Unexpected {absent!r} at 138c: {plain138!r}")
 
             out40_2 = render_statusline(
                 dict(base, terminal_width=40),
