@@ -31,6 +31,10 @@ from .config import (
     VALID_SECONDARY_METRICS,
     VALID_STYLES,
     VALID_THEMES,
+    _card_palette,
+    _card_section_rule,
+    _resolve_card_width,
+    format_config_card,
     load_config,
     save_config,
 )
@@ -77,20 +81,78 @@ def _demo_payload(scenario: str) -> tuple[dict, dict, list[dict], dict[str, str]
     return payload, usage, alerts, base_env
 
 
+def _format_dual_width_preview(cfg: dict, *, color: bool) -> str:
+    payload, usage, alerts, base_env = _demo_payload("normal")
+    preview_env = dict(base_env)
+    if os.environ.get("NO_COLOR"):
+        preview_env["NO_COLOR"] = "1"
+    lang_zh = cfg.get("language") == "zh"
+    w = _resolve_card_width(None, os.environ)
+    pal, rst = _card_palette(str(cfg.get("theme") or "google"), color=color, env=os.environ)
+    hdr_title = "实时预览" if lang_zh else "Live Preview"
+    lbl_138 = "138c (桌面宽屏)" if lang_zh else "138c (Desktop)"
+    lbl_76 = "76c (双分屏)" if lang_zh else "76c (2-Split)"
+
+    out_parts: list[str] = [_card_section_rule(hdr_title, w, pal, rst=rst)]
+    for lbl, tw in ((lbl_138, 138), (lbl_76, 76)):
+        if rst and pal["dim"]:
+            out_parts.append(f"{pal['dim']}{lbl}{rst}")
+        else:
+            out_parts.append(lbl)
+        rendered = render_statusline(
+            dict(payload, terminal_width=tw),
+            cfg=cfg,
+            usage=usage,
+            alerts=alerts,
+            env=preview_env,
+            now_ts=1797650000,
+        ).rstrip("\n")
+        out_parts.append(rendered)
+    return "\n".join(out_parts) + "\n"
+
+
 def _run_config(args: argparse.Namespace) -> int:
+    deprecated_used: list[str] = []
+    if args.indicator is not None:
+        deprecated_used.append("--indicator")
+    if args.auto_wrap is not None:
+        deprecated_used.append("--auto-wrap")
+    if deprecated_used:
+        print(
+            f"warning: {', '.join(deprecated_used)} deprecated and ignored (removed in v1.0.0); legacy keys stripped on save.",
+            file=sys.stderr,
+        )
+
+    mutated = any([
+        args.reset,
+        args.clear_colors,
+        args.preset,
+        args.lang,
+        args.style,
+        args.narrow_style,
+        args.icons,
+        args.mobile_rows,
+        args.secondary,
+        args.theme,
+        args.color_mode,
+        args.quota_precision,
+        args.row_colors,
+        args.top_gap,
+        args.line_gap,
+        args.max_width is not None,
+        args.compaction_limit is not None,
+        args.enable,
+        args.disable,
+        args.capsule_color,
+    ])
+
     if args.reset:
-        cfg = save_config(DEFAULT_CONFIG)
+        cfg = dict(DEFAULT_CONFIG)
+        cfg["modules"] = dict(DEFAULT_CONFIG["modules"])
+        cfg["capsule_colors"] = dict(DEFAULT_CONFIG["capsule_colors"])
+        cfg["row_colors"] = list(DEFAULT_CONFIG["row_colors"])
     else:
         cfg = load_config()
-    if args.show and not any([
-        args.preset, args.lang, args.style, args.narrow_style, args.icons, args.mobile_rows,
-        args.indicator, args.secondary, args.theme, args.color_mode,
-        args.quota_precision, args.row_colors, args.top_gap, args.line_gap,
-        args.auto_wrap, args.max_width is not None, args.compaction_limit is not None,
-        args.enable, args.disable, args.capsule_color, args.reset,
-    ]):
-        print(json.dumps(cfg, ensure_ascii=False, indent=2))
-        return 0
 
     if args.preset and args.preset in PRESET_OVERRIDES:
         cfg.update(PRESET_OVERRIDES[args.preset])
@@ -98,16 +160,14 @@ def _run_config(args: argparse.Namespace) -> int:
     for attr, key in (
         ("lang", "language"), ("style", "style"), ("narrow_style", "narrow_style"),
         ("icons", "icons"), ("mobile_rows", "mobile_rows"),
-        ("indicator", "indicator"), ("secondary", "secondary_metric"), ("theme", "theme"),
+        ("secondary", "secondary_metric"), ("theme", "theme"),
         ("color_mode", "color_mode"), ("quota_precision", "quota_precision"),
     ):
         val = getattr(args, attr, None)
         if val is not None:
             cfg[key] = val
-    for attr in ("top_gap", "auto_wrap"):
-        val = getattr(args, attr, None)
-        if val is not None:
-            cfg[attr] = val == "on"
+    if args.top_gap is not None:
+        cfg["top_gap"] = args.top_gap == "on"
     if args.line_gap is not None:
         cfg["line_gap"] = "blank" if args.line_gap == "on" else ("none" if args.line_gap == "off" else args.line_gap)
     if args.max_width is not None:
@@ -130,6 +190,8 @@ def _run_config(args: argparse.Namespace) -> int:
             if k not in MODULE_KEYS:
                 raise SystemExit(f"Unknown module: {k} (valid: {', '.join(MODULE_KEYS)})")
             cfg["modules"][k] = False
+    if args.clear_colors:
+        cfg["capsule_colors"] = {k: "auto" for k in CAPSULE_COLOR_KEYS}
     if args.capsule_color:
         for pair in args.capsule_color:
             if "=" not in pair:
@@ -138,8 +200,29 @@ def _run_config(args: argparse.Namespace) -> int:
             if ck not in CAPSULE_COLOR_KEYS or cv not in VALID_CAPSULE_COLOR_TOKENS:
                 raise SystemExit(f"Invalid capsule color pair: {pair!r}")
             cfg["capsule_colors"][ck] = cv
-    saved = save_config(cfg)
-    print(json.dumps(saved, ensure_ascii=False, indent=2))
+
+    if mutated or deprecated_used:
+        cfg = save_config(cfg)
+
+    use_json = bool(args.json) or (
+        not sys.stdout.isatty()
+        and not args.show
+        and os.environ.get("FORCE_COLOR") != "1"
+    )
+    if use_json:
+        print(json.dumps(cfg, ensure_ascii=False, indent=2))
+        return 0
+
+    if os.environ.get("NO_COLOR"):
+        use_color = False
+    elif os.environ.get("FORCE_COLOR") == "1":
+        use_color = True
+    else:
+        use_color = sys.stdout.isatty()
+
+    sys.stdout.write(format_config_card(cfg, color=use_color))
+    if mutated:
+        sys.stdout.write(_format_dual_width_preview(cfg, color=use_color))
     return 0
 
 
@@ -163,15 +246,18 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument("--mobile-rows", choices=VALID_MOBILE_ROWS, help="Override mobile row mode for --demo")
 
     cp = sub.add_parser("config", help="View or update statusline_config.json")
-    cp.add_argument("--show", action="store_true")
-    cp.add_argument("--reset", action="store_true")
+    cp.add_argument("--show", action="store_true", help="Force readable 3-tier config card output")
+    cp.add_argument("--json", action="store_true", help="Output raw normalized JSON config")
+    cp.add_argument("--reset", action="store_true", help="Reset all settings to defaults")
+    cp.add_argument("--clear-colors", action="store_true", help="Reset all capsule_colors overrides back to auto")
     cp.add_argument("--preset", choices=VALID_PRESETS, help="Apply built-in scheme preset (pills=1A, stream=2)")
     cp.add_argument("--lang", choices=VALID_LANGUAGES)
     cp.add_argument("--style", choices=VALID_STYLES)
     cp.add_argument("--narrow-style", choices=VALID_NARROW_STYLES)
     cp.add_argument("--icons", choices=VALID_ICONS)
     cp.add_argument("--mobile-rows", choices=VALID_MOBILE_ROWS)
-    cp.add_argument("--indicator", choices=VALID_INDICATORS)
+    # Sunset When: v1.0.0
+    cp.add_argument("--indicator", choices=VALID_INDICATORS, help=argparse.SUPPRESS)
     cp.add_argument("--secondary", choices=VALID_SECONDARY_METRICS)
     cp.add_argument("--theme", choices=VALID_THEMES)
     cp.add_argument("--color-mode", choices=VALID_COLOR_MODES)
@@ -179,7 +265,8 @@ def build_parser() -> argparse.ArgumentParser:
     cp.add_argument("--row-colors")
     cp.add_argument("--top-gap", choices=("on", "off"))
     cp.add_argument("--line-gap", choices=(*VALID_LINE_GAPS, "on", "off"))
-    cp.add_argument("--auto-wrap", choices=("on", "off"))
+    # Sunset When: v1.0.0
+    cp.add_argument("--auto-wrap", choices=("on", "off"), help=argparse.SUPPRESS)
     cp.add_argument("--max-width", type=int)
     cp.add_argument("--compaction-limit", type=int)
     cp.add_argument("--enable")

@@ -686,6 +686,8 @@ def _cap_chrome(style: str) -> int:
         return 0
     if style in ("pill_flat", "pill_round", "ghost"):
         return 2
+    if style == "pill":
+        return 3
     return 4
 
 

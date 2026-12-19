@@ -412,14 +412,52 @@ class TestRenderAndFirewall(unittest.TestCase):
             self.assertIn("APPROVAL REQUIRED", out36_prio, f"Approval must outrank watchdog at 36c: {out36_prio!r}")
 
     def test_property_sweep_width_invariant_sub_and_gcp(self) -> None:
+        from faiz_statusline.render import THEMES, _render_pill, _tier_width
+
+        all_themes = (
+            "google",
+            "google_core",
+            "google_tonal",
+            "google_quiet",
+            "nord",
+            "tokyo_night",
+            "catppuccin",
+            "ansi",
+        )
+        all_styles = (
+            "pill_flat",
+            "pill_round",
+            "stream",
+            "clean",
+            "outline",
+            "capsule",
+            "ghost",
+            "powerline",
+            "pill",
+            "minimal",
+        )
+        breakpoints = (36, 46, 76, 100, 112, 140)
+
+        # Chrome accuracy invariant across all 10 styles (catches drift such as pill 3-col vs 4-col chrome)
+        sample_cap = {"cap_id": "context", "icon": "◫", "slot": "ctx", "bold_val": True}
+        sample_parts = [("Context ", "lbl"), ("56%", "val")]
+        pal = THEMES["google"]
+        for style in all_styles:
+            rendered = _render_pill(sample_cap, sample_parts, pal, style, True, {}, "semantic", "")
+            actual_w = cm.disp_width(strip_ansi(rendered))
+            est_w = _tier_width(sample_cap["icon"], sample_parts, style)
+            self.assertEqual(actual_w, est_w, f"Chrome mismatch for style={style}: actual={actual_w} est={est_w}")
+
         sub_p = json.loads((FIXTURES / "agy_1_6_1_near_limit.json").read_text(encoding="utf-8"))
+        swept = 0
         for mode_env in (
             {"FAIZ_STATUSLINE_NO_BG": "1", "COLORTERM": "truecolor"},
             {"FAIZ_STATUSLINE_NO_BG": "1", "COLORTERM": "truecolor", "AGY_ADC_AUTH": "1", "FAIZ_GCP_PROJECT": "demo-proj"},
         ):
-            for theme in ("google", "google_core", "google_tonal", "google_quiet", "ansi"):
-                for style in ("pill_flat", "pill_round", "stream", "clean", "outline"):
-                    for width in (36, 40, 54, 60, 76, 84, 100, 120, 140, 200):
+            for theme in all_themes:
+                for style in all_styles:
+                    for width in breakpoints:
+                        swept += 1
                         p = dict(sub_p, terminal_width=width)
                         out = render_statusline(
                             p,
@@ -433,6 +471,7 @@ class TestRenderAndFirewall(unittest.TestCase):
                         for line in out.splitlines():
                             w = cm.disp_width(strip_ansi(line))
                             self.assertLessEqual(w, max(20, width - 1), f"Overflow at width={width} theme={theme} style={style}: {w} > {width-1} | {strip_ansi(line)!r}")
+        self.assertEqual(swept, 960)
 
 
 if __name__ == "__main__":
