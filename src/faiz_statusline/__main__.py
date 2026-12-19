@@ -189,6 +189,16 @@ def build_parser() -> argparse.ArgumentParser:
     dp = sub.add_parser("doctor", help="Run pure StatusLine health checks")
     dp.add_argument("--markdown", action="store_true")
     dp.add_argument("--json", action="store_true")
+
+    bp = sub.add_parser(
+        "board",
+        aliases=["status", "inspect"],
+        help="Show full single-screen telemetry board",
+    )
+    bp.add_argument("-r", "--refresh", action="store_true", help="Refresh usage_snapshot.json synchronously before rendering")
+    bp.add_argument("--json", action="store_true", help="Output structured JSON telemetry (schema_version=1)")
+    bp.add_argument("--width", type=int, default=None, help="Target render width (clamped to 48..140)")
+    bp.add_argument("--no-color", action="store_true", help="Disable ANSI color escapes")
     return p
 
 
@@ -215,6 +225,10 @@ def main(argv: Optional[list[str]] = None) -> int:
         rep = run_doctor_checks()
         print(format_doctor_output(rep, as_json=args.json, as_markdown=args.markdown))
         return 0 if rep["ok"] else 1
+    if args.subcmd in ("board", "status", "inspect"):
+        from .board import run_board
+
+        return run_board(args)
     if args.subcmd == "render":
         if not args.demo:
             run_stdin_statusline()
