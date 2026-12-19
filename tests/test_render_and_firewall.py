@@ -11,7 +11,7 @@ import time
 import unittest
 
 from faiz_statusline import _core_math as cm
-from faiz_statusline.render import read_alerts_dir, render_statusline
+from faiz_statusline.render import ICON_PACKS, read_alerts_dir, render_statusline
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = REPO_ROOT / "src"
@@ -114,27 +114,137 @@ class TestRenderAndFirewall(unittest.TestCase):
             # Read-only invariant: expired file must NOT be unlinked by renderer
             self.assertTrue(exp_p.exists())
 
+    def test_semantic_icons_unique_and_neutral_width(self) -> None:
+        import unicodedata
+
+        uni = ICON_PACKS["unicode"]
+        core_keys = ("context", "cache", "speed", "gemini", "claude", "sessions")
+        glyphs = [uni[k] for k in core_keys]
+        self.assertEqual(len(glyphs), len(set(glyphs)), f"Duplicate semantic icons: {glyphs}")
+        for k, g in uni.items():
+            self.assertEqual(
+                unicodedata.east_asian_width(g),
+                "N",
+                f"Unicode icon for {k!r} ({g!r}) must be Neutral width (1-cell), got {unicodedata.east_asian_width(g)}",
+            )
+
+    def test_truecolor_zero_asterisk_active_surface_and_no_ctx_bar(self) -> None:
+        sub_p = json.loads((FIXTURES / "agy_1_6_1_sub.json").read_text(encoding="utf-8"))
+        env = {"FAIZ_STATUSLINE_NO_BG": "1", "COLORTERM": "truecolor"}
+        out_gem = render_statusline(
+            dict(sub_p, terminal_width=140),
+            cfg={"theme": "google", "style": "pill_flat", "icons": "unicode"},
+            usage={"tokens_1h": 989_000},
+            alerts=[],
+            env=env,
+            now_ts=1797650000,
+        )
+        plain_gem = strip_ansi(out_gem)
+        self.assertNotIn("✦*", plain_gem)
+        self.assertNotIn("Gemini*", plain_gem)
+        self.assertNotIn("■", plain_gem)
+        self.assertNotIn("━", plain_gem)
+        # Gemini active uses GM3 sapphire container (27;43;68)
+        self.assertIn("48;2;27;43;68", out_gem)
+
+        cla_p = dict(sub_p, terminal_width=140, model={"id": "claude-sonnet-5.5", "display_name": "Claude Sonnet 5.5"})
+        out_cla = render_statusline(
+            cla_p,
+            cfg={"theme": "google", "style": "pill_flat", "icons": "unicode"},
+            usage={"tokens_1h": 989_000},
+            alerts=[],
+            env=env,
+            now_ts=1797650000,
+        )
+        self.assertNotIn("✻*", strip_ansi(out_cla))
+        # Claude active uses GM3 warm orange tonal container (51;36;26)
+        self.assertIn("48;2;51;36;26", out_cla)
+
+    def test_84c_no_over_compression_and_mobile_rows(self) -> None:
+        now = cm.parse_iso_epoch("2026-12-20T00:00:18Z")
+        assert now is not None
+        with tempfile.TemporaryDirectory() as td:
+            tp = Path(td) / "transcript.jsonl"
+            tp.write_text(
+                json.dumps({"step_index": 1, "type": "PLANNER_RESPONSE", "status": "DONE", "created_at": "2026-12-20T00:00:00Z", "input_tokens": 1150, "cache_read_tokens": 142000, "output_tokens": 1200})
+                + "\n"
+                + json.dumps({"step_index": 2, "type": "TOOL_CALL", "status": "DONE", "created_at": "2026-12-20T00:00:21Z"})
+                + "\n",
+                encoding="utf-8",
+            )
+            os.utime(tp, (now, now))
+            base = {
+                "transcript_path": str(tp),
+                "model": {"id": "Gemini 4 Neon (High)", "display_name": "Gemini 4 Neon (High)"},
+                "context_window": {
+                    "used_percentage": 72.0,
+                    "total_input_tokens": 368_640,
+                    "total_output_tokens": 631_360,
+                    "context_window_size": 1_048_576,
+                },
+                "exceeds_200k_tokens": True,
+                "quota": {
+                    "gemini-5h": {"remaining_fraction": 0.974, "reset_in_seconds": 16080},
+                    "gemini-weekly": {"remaining_fraction": 0.289, "reset_in_seconds": 259200},
+                    "3p-5h": {"remaining_fraction": 1.0},
+                    "3p-weekly": {"remaining_fraction": 1.0},
+                },
+            }
+            env = {"FAIZ_STATUSLINE_NO_BG": "1", "COLORTERM": "truecolor"}
+            out84 = strip_ansi(render_statusline(
+                dict(base, terminal_width=84),
+                cfg={"theme": "google", "style": "pill_flat", "icons": "unicode"},
+                usage={"tokens_1h": 989_000},
+                alerts=[],
+                env=env,
+                now_ts=now,
+            ))
+            for expected in ("Context 72%", "369K/512K", "Cache 99.2%", "4m42", "Speed 57 tok/s", "Gemini", "Session 1.00M"):
+                self.assertIn(expected, out84, f"Missing {expected!r} at 84c: {out84!r}")
+
+            out40_2 = render_statusline(
+                dict(base, terminal_width=40),
+                cfg={"theme": "google", "style": "pill_flat", "mobile_rows": "2"},
+                usage={"tokens_1h": 989_000},
+                alerts=[],
+                env=env,
+                now_ts=now,
+            ).splitlines()
+            out40_3 = render_statusline(
+                dict(base, terminal_width=40),
+                cfg={"theme": "google", "style": "pill_flat", "mobile_rows": "3"},
+                usage={"tokens_1h": 989_000},
+                alerts=[],
+                env=env,
+                now_ts=now,
+            ).splitlines()
+            self.assertEqual(len(out40_2), 2)
+            self.assertEqual(len(out40_3), 3)
+            for line in (*out40_2, *out40_3):
+                self.assertLessEqual(cm.disp_width(strip_ansi(line)), 38)
+
     def test_property_sweep_width_invariant_sub_and_gcp(self) -> None:
         sub_p = json.loads((FIXTURES / "agy_1_6_1_near_limit.json").read_text(encoding="utf-8"))
         for mode_env in (
             {"FAIZ_STATUSLINE_NO_BG": "1", "COLORTERM": "truecolor"},
             {"FAIZ_STATUSLINE_NO_BG": "1", "COLORTERM": "truecolor", "AGY_ADC_AUTH": "1", "FAIZ_GCP_PROJECT": "demo-proj"},
         ):
-            for theme in ("google", "ansi"):
-                for width in (36, 48, 60, 80, 100, 120, 140, 200):
-                    p = dict(sub_p, terminal_width=width)
-                    out = render_statusline(
-                        p,
-                        cfg={"theme": theme, "style": "outline"},
-                        usage={"adc_ok": True, "gcp_count": 2, "tokens_1h": 500_000, "burn": {"by_channel": {"gcp": {"tokens_1h": 200_000, "tokens_24h": 4_000_000}}}},
-                        alerts=[{"level": "alert", "msg": "OPS WATCHDOG STALE", "priority": 0}],
-                        env=mode_env,
-                        now_ts=1797650000,
-                    )
-                    self.assertTrue(out.strip(), f"Empty output at width={width}")
-                    for line in out.splitlines():
-                        w = cm.disp_width(strip_ansi(line))
-                        self.assertLessEqual(w, max(20, width - 2), f"Overflow at width={width} theme={theme}: {w} > {width-2} | {strip_ansi(line)!r}")
+            for theme in ("google", "google_core", "google_tonal", "google_quiet", "ansi"):
+                for style in ("pill_flat", "pill_round", "clean", "outline"):
+                    for width in (36, 40, 54, 60, 84, 100, 120, 140, 200):
+                        p = dict(sub_p, terminal_width=width)
+                        out = render_statusline(
+                            p,
+                            cfg={"theme": theme, "style": style},
+                            usage={"adc_ok": True, "gcp_count": 2, "tokens_1h": 500_000, "burn": {"by_channel": {"gcp": {"tokens_1h": 200_000, "tokens_24h": 4_000_000}}}},
+                            alerts=[{"level": "alert", "msg": "OPS WATCHDOG STALE", "priority": 0}],
+                            env=mode_env,
+                            now_ts=1797650000,
+                        )
+                        self.assertTrue(out.strip(), f"Empty output at width={width}")
+                        for line in out.splitlines():
+                            w = cm.disp_width(strip_ansi(line))
+                            self.assertLessEqual(w, max(20, width - 2), f"Overflow at width={width} theme={theme} style={style}: {w} > {width-2} | {strip_ansi(line)!r}")
 
 
 if __name__ == "__main__":

@@ -50,6 +50,13 @@ class TestCoreMath(unittest.TestCase):
         self.assertEqual(info["source"], "inferred_budget")
         self.assertAlmostEqual(info["pct"], 35.0, places=2)
 
+    def test_fmt_ttl_countdown(self) -> None:
+        self.assertEqual(cm.fmt_ttl_countdown(18), "4m42s")
+        self.assertEqual(cm.fmt_ttl_countdown(18, tight=True), "4m42")
+        self.assertEqual(cm.fmt_ttl_countdown(265), "35s")
+        self.assertEqual(cm.fmt_ttl_countdown(400), "0s")
+        self.assertEqual(cm.fmt_ttl_countdown(None), "")
+
     def test_aggregate_gcp_60s(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             p1 = os.path.join(td, "sess_a.tsv")

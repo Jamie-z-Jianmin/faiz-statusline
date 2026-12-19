@@ -227,6 +227,18 @@ def fmt_duration(seconds: int | float | None) -> str:
     return f"{m}m"
 
 
+def fmt_ttl_countdown(cache_age: int | None, *, window_sec: int = 300, tight: bool = False) -> str:
+    """Format remaining 5-minute prompt-cache TTL countdown (e.g. '4m42s' or '4m42')."""
+    if cache_age is None:
+        return ""
+    rem = max(0, int(window_sec) - max(0, int(cache_age)))
+    m = rem // 60
+    s = rem % 60
+    if m > 0:
+        return f"{m}m{s:02d}" if tight else f"{m}m{s:02d}s"
+    return f"{s}s"
+
+
 def fmt_quota_pct(val: float, precision: str = "exact", tight: bool = False) -> str:
     if precision == "int" or tight:
         return str(int(round(val)))

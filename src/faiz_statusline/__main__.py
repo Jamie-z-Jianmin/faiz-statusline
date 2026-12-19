@@ -18,8 +18,10 @@ from .config import (
     MODULE_KEYS,
     VALID_CAPSULE_COLOR_TOKENS,
     VALID_COLOR_MODES,
+    VALID_ICONS,
     VALID_INDICATORS,
     VALID_LANGUAGES,
+    VALID_MOBILE_ROWS,
     VALID_NARROW_STYLES,
     VALID_QUOTA_PRECISIONS,
     VALID_ROW_COLOR_TOKENS,
@@ -78,16 +80,18 @@ def _run_config(args: argparse.Namespace) -> int:
     else:
         cfg = load_config()
     if args.show and not any([
-        args.lang, args.style, args.narrow_style, args.indicator, args.secondary,
-        args.theme, args.color_mode, args.quota_precision, args.row_colors,
-        args.top_gap, args.line_gap, args.auto_wrap, args.max_width is not None,
-        args.compaction_limit is not None, args.enable, args.disable, args.capsule_color, args.reset,
+        args.lang, args.style, args.narrow_style, args.icons, args.mobile_rows,
+        args.indicator, args.secondary, args.theme, args.color_mode,
+        args.quota_precision, args.row_colors, args.top_gap, args.line_gap,
+        args.auto_wrap, args.max_width is not None, args.compaction_limit is not None,
+        args.enable, args.disable, args.capsule_color, args.reset,
     ]):
         print(json.dumps(cfg, ensure_ascii=False, indent=2))
         return 0
 
     for attr, key in (
         ("lang", "language"), ("style", "style"), ("narrow_style", "narrow_style"),
+        ("icons", "icons"), ("mobile_rows", "mobile_rows"),
         ("indicator", "indicator"), ("secondary", "secondary_metric"), ("theme", "theme"),
         ("color_mode", "color_mode"), ("quota_precision", "quota_precision"),
     ):
@@ -142,8 +146,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     rp = sub.add_parser("render", help="Render statusline from stdin or demo widths")
     rp.add_argument("--demo", action="store_true", help="Render built-in sample payloads")
-    rp.add_argument("--width", default="80,140", help="Comma-separated widths for --demo (e.g. 40,80,140,200)")
+    rp.add_argument("--width", default="40,54,84,140", help="Comma-separated widths for --demo (e.g. 40,54,84,140)")
     rp.add_argument("--scenario", choices=("normal", "near-limit", "gcp"), default="normal")
+    rp.add_argument("--theme", choices=VALID_THEMES, help="Override theme for --demo")
+    rp.add_argument("--style", choices=VALID_STYLES, help="Override style for --demo")
+    rp.add_argument("--icons", choices=VALID_ICONS, help="Override icon pack for --demo")
+    rp.add_argument("--mobile-rows", choices=VALID_MOBILE_ROWS, help="Override mobile row mode for --demo")
 
     cp = sub.add_parser("config", help="View or update statusline_config.json")
     cp.add_argument("--show", action="store_true")
@@ -151,6 +159,8 @@ def build_parser() -> argparse.ArgumentParser:
     cp.add_argument("--lang", choices=VALID_LANGUAGES)
     cp.add_argument("--style", choices=VALID_STYLES)
     cp.add_argument("--narrow-style", choices=VALID_NARROW_STYLES)
+    cp.add_argument("--icons", choices=VALID_ICONS)
+    cp.add_argument("--mobile-rows", choices=VALID_MOBILE_ROWS)
     cp.add_argument("--indicator", choices=VALID_INDICATORS)
     cp.add_argument("--secondary", choices=VALID_SECONDARY_METRICS)
     cp.add_argument("--theme", choices=VALID_THEMES)
@@ -200,6 +210,14 @@ def main(argv: Optional[list[str]] = None) -> int:
             run_stdin_statusline()
             return 0
         cfg = load_config()
+        if args.theme:
+            cfg["theme"] = args.theme
+        if args.style:
+            cfg["style"] = args.style
+        if args.icons:
+            cfg["icons"] = args.icons
+        if args.mobile_rows:
+            cfg["mobile_rows"] = args.mobile_rows
         payload, usage, alerts, env = _demo_payload(args.scenario)
         widths = [int(w.strip()) for w in args.width.split(",") if w.strip().isdigit()]
         for w in widths:

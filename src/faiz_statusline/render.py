@@ -1,6 +1,6 @@
-"""A-Strict (<60ms) Geometry-First StatusLine renderer for Antigravity CLI (agy).
+"""A-Strict (<60ms) Split-Rail Micro-Pills StatusLine renderer for Antigravity CLI (agy).
 
-Sunset When: Antigravity CLI (`agy`) natively renders split-pane matrices, inline quota
+Sunset When: Antigravity CLI (`agy`) natively renders split-rail micro-pills, inline quota
 pace/ETA, effective auto-compact context ceiling, and isolated GCP ADC 60s rate telemetry.
 
 IMPORT FIREWALL: Only stdlib whitelist (sys, os, time, select, json, unicodedata, errno)
@@ -23,48 +23,247 @@ TRANSCRIPT_TAIL_BYTES = 32768
 ALERTS_MAX_FILES = 32
 ALERTS_MAX_BYTES = 4096
 
-THEMES = {
-    "google": {
-        "glass_bg": "48;51;58", "glass_lbl": "172;180;194", "glass_val": "238;240;244",
-        "ghost_brd": "107;114;128",
-        "base": ("60;64;67", "232;234;237", "138;180;248", "48;51;58", "172;180;194", "238;240;244", "84;108;150", ""),
-        "ctx": ("23;78;166", "248;249;250", "138;180;248", "35;45;64", "156;172;198", "238;243;252", "84;108;150", "\x1b[36m"),
-        "ok": ("13;101;45", "248;249;250", "129;201;149", "27;52;38", "162;204;178", "234;248;239", "78;132;98", "\x1b[32m"),
-        "warn": ("251;188;4", "32;33;36", "250;204;107", "60;50;26", "214;196;150", "252;218;140", "158;134;72", "\x1b[33m"),
-        "alert": ("165;14;14", "248;249;250", "242;139;130", "64;30;31", "218;174;174", "250;228;226", "162;82;84", "\x1b[31m"),
-        "muted": ("52;56;62", "189;193;198", "154;160;166", "42;45;52", "158;164;174", "218;222;228", "92;99;112", "\x1b[90m"),
+# 3-Tier Semantic Icon Packs (unicode pack strictly uses eaw=N 1-cell glyphs)
+ICON_PACKS = {
+    "unicode": {
+        "context": "◫",
+        "cache": "↯",
+        "speed": "»",
+        "gemini": "✦",
+        "claude": "✻",
+        "sessions": "⛁",
+        "gcp": "☁",
+        "gcp_burn": "⛁",
+        "agent": "⚑",
+        "orch": "❖",
     },
-    "nord": {
-        "glass_bg": "46;52;64", "glass_lbl": "152;163;184", "glass_val": "236;239;244",
-        "ghost_brd": "107;114;128",
-        "base": ("59;66;82", "229;233;240", "136;192;208", "46;52;64", "152;163;184", "236;239;244", "84;108;150", ""),
-        "ctx": ("46;64;87", "236;239;244", "136;192;208", "46;64;87", "152;163;184", "236;239;244", "84;108;150", "\x1b[36m"),
-        "ok": ("46;74;60", "236;239;244", "163;190;140", "46;74;60", "152;163;184", "236;239;244", "78;132;98", "\x1b[32m"),
-        "warn": ("78;62;38", "242;212;152", "235;203;139", "78;62;38", "152;163;184", "242;212;152", "158;134;72", "\x1b[33m"),
-        "alert": ("84;42;52", "248;220;224", "191;97;106", "84;42;52", "152;163;184", "248;220;224", "162;82;84", "\x1b[31m"),
-        "muted": ("49;55;68", "165;175;194", "140;152;174", "49;55;68", "152;163;184", "165;175;194", "92;99;112", "\x1b[90m"),
+    "nerd": {
+        "context": "󰍛",
+        "cache": "󱐋",
+        "speed": "󰓅",
+        "gemini": "✦",
+        "claude": "✻",
+        "sessions": "󰈸",
+        "gcp": "󰅟",
+        "gcp_burn": "󰈸",
+        "agent": "󰀦",
+        "orch": "󱂬",
     },
-    "tokyo_night": {
-        "glass_bg": "36;40;59", "glass_lbl": "136;148;186", "glass_val": "205;214;248",
-        "ghost_brd": "107;114;128",
-        "base": ("41;46;66", "205;214;248", "122;162;247", "36;40;59", "136;148;186", "205;214;248", "84;108;150", ""),
-        "ctx": ("38;61;92", "205;214;248", "125;207;255", "38;61;92", "136;148;186", "205;214;248", "84;108;150", "\x1b[36m"),
-        "ok": ("36;66;55", "205;214;248", "158;206;106", "36;66;55", "136;148;186", "205;214;248", "78;132;98", "\x1b[32m"),
-        "warn": ("74;58;32", "236;188;118", "224;175;104", "74;58;32", "136;148;186", "236;188;118", "158;134;72", "\x1b[33m"),
-        "alert": ("82;38;52", "255;212;222", "247;118;142", "82;38;52", "136;148;186", "255;212;222", "162;82;84", "\x1b[31m"),
-        "muted": ("38;43;61", "146;158;194", "110;122;158", "38;43;61", "136;148;186", "146;158;194", "92;99;112", "\x1b[90m"),
-    },
-    "catppuccin": {
-        "glass_bg": "49;50;68", "glass_lbl": "166;173;200", "glass_val": "205;214;244",
-        "ghost_brd": "107;114;128",
-        "base": ("62;64;86", "217;226;252", "137;180;250", "49;50;68", "166;173;200", "205;214;244", "84;108;150", ""),
-        "ctx": ("42;68;86", "217;226;252", "137;220;235", "42;68;86", "166;173;200", "217;226;252", "84;108;150", "\x1b[36m"),
-        "ok": ("42;74;56", "217;226;252", "166;227;161", "42;74;56", "166;173;200", "217;226;252", "78;132;98", "\x1b[32m"),
-        "warn": ("80;66;38", "252;232;186", "249;226;175", "80;66;38", "166;173;200", "252;232;186", "158;134;72", "\x1b[33m"),
-        "alert": ("86;40;56", "252;220;230", "243;139;168", "86;40;56", "166;173;200", "252;220;230", "162;82;84", "\x1b[31m"),
-        "muted": ("50;52;70", "166;173;200", "147;153;178", "50;52;70", "166;173;200", "166;173;200", "92;99;112", "\x1b[90m"),
+    "ascii": {
+        "context": "W",
+        "cache": "~",
+        "speed": ">",
+        "gemini": "G",
+        "claude": "C",
+        "sessions": "#",
+        "gcp": "@",
+        "gcp_burn": "#",
+        "agent": "!",
+        "orch": "*",
     },
 }
+
+# Google Official Dark Palettes + Classic Presets
+# Each slot tuple: (bg_rgb, accent_fg_rgb, val_fg_rgb, brd_rgb, ansi16)
+THEMES = {
+    "google": {
+        "lbl": "154;160;166",
+        "dim": "116;119;117",
+        "val": "227;227;227",
+        "sep": "68;71;78",
+        "icons": {
+            "context": "168;199;250",
+            "cache": "109;213;140",
+            "speed": "197;138;249",
+            "gemini": "168;199;250",
+            "claude": "252;173;112",
+            "sessions": "196;199;197",
+            "gcp": "120;217;236",
+            "gcp_burn": "196;199;197",
+            "agent": "242;139;130",
+            "orch": "168;199;250",
+        },
+        "base": ("37;39;42", "196;199;197", "227;227;227", "84;92;108", ""),
+        "ctx": ("31;39;51", "168;199;250", "227;227;227", "84;108;150", "\x1b[36m"),
+        "gem_active": ("27;43;68", "168;199;250", "227;227;227", "84;118;172", "\x1b[36m"),
+        "cla_active": ("51;36;26", "252;173;112", "227;227;227", "158;108;74", "\x1b[33m"),
+        "ok": ("25;43;33", "109;213;140", "227;227;227", "72;132;96", "\x1b[32m"),
+        "warn": ("51;42;20", "253;214;99", "253;214;99", "166;138;64", "\x1b[33m"),
+        "alert": ("60;31;30", "242;139;130", "242;139;130", "174;84;82", "\x1b[31m"),
+        "gcp": ("24;44;52", "120;217;236", "227;227;227", "72;134;152", "\x1b[36m"),
+        "idle": ("37;39;42", "154;160;166", "154;160;166", "78;82;90", "\x1b[90m"),
+        "muted": ("34;36;40", "116;119;117", "116;119;117", "70;74;82", "\x1b[90m"),
+    },
+    "google_core": {
+        "lbl": "154;160;166",
+        "dim": "112;117;122",
+        "val": "232;234;237",
+        "sep": "68;71;78",
+        "icons": {
+            "context": "138;180;248",
+            "cache": "129;201;149",
+            "speed": "138;180;248",
+            "gemini": "138;180;248",
+            "claude": "253;214;99",
+            "sessions": "154;160;166",
+            "gcp": "138;180;248",
+            "gcp_burn": "154;160;166",
+            "agent": "242;139;130",
+            "orch": "138;180;248",
+        },
+        "base": ("40;41;44", "154;160;166", "232;234;237", "84;92;108", ""),
+        "ctx": ("32;40;54", "138;180;248", "232;234;237", "84;108;150", "\x1b[36m"),
+        "gem_active": ("26;49;82", "138;180;248", "232;234;237", "84;118;172", "\x1b[36m"),
+        "cla_active": ("51;43;24", "253;214;99", "232;234;237", "166;138;64", "\x1b[33m"),
+        "ok": ("24;46;33", "129;201;149", "232;234;237", "72;132;96", "\x1b[32m"),
+        "warn": ("54;44;20", "253;214;99", "253;214;99", "166;138;64", "\x1b[33m"),
+        "alert": ("61;32;31", "242;139;130", "242;139;130", "174;84;82", "\x1b[31m"),
+        "gcp": ("26;49;82", "138;180;248", "232;234;237", "84;118;172", "\x1b[36m"),
+        "idle": ("40;41;44", "154;160;166", "154;160;166", "78;82;90", "\x1b[90m"),
+        "muted": ("36;37;40", "112;117;122", "112;117;122", "70;74;82", "\x1b[90m"),
+    },
+    "google_tonal": {
+        "lbl": "176;182;190",
+        "dim": "134;140;148",
+        "val": "241;243;244",
+        "sep": "76;80;88",
+        "icons": {
+            "context": "211;227;253",
+            "cache": "196;238;208",
+            "speed": "232;222;248",
+            "gemini": "211;227;253",
+            "claude": "255;221;194",
+            "sessions": "227;227;227",
+            "gcp": "194;231;255",
+            "gcp_burn": "227;227;227",
+            "agent": "249;222;220",
+            "orch": "211;227;253",
+        },
+        "base": ("43;45;48", "227;227;227", "241;243;244", "96;102;112", ""),
+        "ctx": ("24;52;94", "211;227;253", "241;243;244", "84;118;172", "\x1b[36m"),
+        "gem_active": ("18;60;120", "211;227;253", "241;243;244", "94;138;202", "\x1b[36m"),
+        "cla_active": ("71;43;25", "255;221;194", "241;243;244", "178;120;82", "\x1b[33m"),
+        "ok": ("18;59;34", "196;238;208", "241;243;244", "82;152;110", "\x1b[32m"),
+        "warn": ("71;53;10", "254;239;195", "254;239;195", "184;150;66", "\x1b[33m"),
+        "alert": ("96;26;23", "249;222;220", "249;222;220", "196;94;92", "\x1b[31m"),
+        "gcp": ("18;60;84", "194;231;255", "241;243;244", "84;148;178", "\x1b[36m"),
+        "idle": ("43;45;48", "176;182;190", "176;182;190", "86;90;98", "\x1b[90m"),
+        "muted": ("38;40;44", "134;140;148", "134;140;148", "74;78;86", "\x1b[90m"),
+    },
+    "google_quiet": {
+        "lbl": "142;148;156",
+        "dim": "104;109;117",
+        "val": "232;234;237",
+        "sep": "62;66;74",
+        "icons": {
+            "context": "138;180;248",
+            "cache": "154;160;166",
+            "speed": "154;160;166",
+            "gemini": "138;180;248",
+            "claude": "154;160;166",
+            "sessions": "154;160;166",
+            "gcp": "138;180;248",
+            "gcp_burn": "154;160;166",
+            "agent": "242;139;130",
+            "orch": "138;180;248",
+        },
+        "base": ("36;38;41", "154;160;166", "232;234;237", "78;84;96", ""),
+        "ctx": ("36;38;41", "138;180;248", "232;234;237", "78;84;96", "\x1b[36m"),
+        "gem_active": ("26;45;71", "138;180;248", "232;234;237", "84;118;172", "\x1b[36m"),
+        "cla_active": ("26;45;71", "138;180;248", "232;234;237", "84;118;172", "\x1b[36m"),
+        "ok": ("36;38;41", "154;160;166", "232;234;237", "78;84;96", "\x1b[32m"),
+        "warn": ("51;42;20", "253;214;99", "253;214;99", "166;138;64", "\x1b[33m"),
+        "alert": ("60;31;30", "242;139;130", "242;139;130", "174;84;82", "\x1b[31m"),
+        "gcp": ("26;45;71", "138;180;248", "232;234;237", "84;118;172", "\x1b[36m"),
+        "idle": ("36;38;41", "142;148;156", "142;148;156", "72;76;84", "\x1b[90m"),
+        "muted": ("32;34;38", "104;109;117", "104;109;117", "66;70;78", "\x1b[90m"),
+    },
+    "nord": {
+        "lbl": "139;152;176",
+        "dim": "104;116;138",
+        "val": "236;239;244",
+        "sep": "67;76;94",
+        "icons": {
+            "context": "136;192;208",
+            "cache": "163;190;140",
+            "speed": "180;142;173",
+            "gemini": "129;161;193",
+            "claude": "208;135;112",
+            "sessions": "235;203;139",
+            "gcp": "143;188;187",
+            "gcp_burn": "235;203;139",
+            "agent": "191;97;106",
+            "orch": "136;192;208",
+        },
+        "base": ("36;41;51", "136;192;208", "236;239;244", "76;86;106", ""),
+        "ctx": ("36;51;68", "136;192;208", "236;239;244", "94;129;172", "\x1b[36m"),
+        "gem_active": ("36;51;71", "129;161;193", "236;239;244", "94;129;172", "\x1b[36m"),
+        "cla_active": ("54;40;36", "208;135;112", "236;239;244", "168;112;96", "\x1b[33m"),
+        "ok": ("35;51;42", "163;190;140", "236;239;244", "116;148;104", "\x1b[32m"),
+        "warn": ("56;49;36", "235;203;139", "235;203;139", "168;144;94", "\x1b[33m"),
+        "alert": ("59;36;41", "191;97;106", "191;97;106", "162;82;90", "\x1b[31m"),
+        "gcp": ("34;53;57", "143;188;187", "236;239;244", "94;142;140", "\x1b[36m"),
+        "idle": ("36;41;51", "139;152;176", "139;152;176", "72;82;100", "\x1b[90m"),
+        "muted": ("34;38;48", "104;116;138", "104;116;138", "68;76;92", "\x1b[90m"),
+    },
+    "tokyo_night": {
+        "lbl": "136;148;186",
+        "dim": "102;112;148",
+        "val": "205;214;248",
+        "sep": "62;68;94",
+        "icons": {
+            "context": "125;207;255",
+            "cache": "158;206;106",
+            "speed": "187;154;247",
+            "gemini": "122;162;247",
+            "claude": "255;158;100",
+            "sessions": "224;175;104",
+            "gcp": "125;207;255",
+            "gcp_burn": "224;175;104",
+            "agent": "247;118;142",
+            "orch": "122;162;247",
+        },
+        "base": ("36;40;59", "122;162;247", "205;214;248", "78;86;122", ""),
+        "ctx": ("34;52;80", "125;207;255", "205;214;248", "84;118;172", "\x1b[36m"),
+        "gem_active": ("34;52;88", "122;162;247", "205;214;248", "92;124;196", "\x1b[36m"),
+        "cla_active": ("60;42;34", "255;158;100", "205;214;248", "178;116;82", "\x1b[33m"),
+        "ok": ("34;56;46", "158;206;106", "205;214;248", "96;148;84", "\x1b[32m"),
+        "warn": ("64;52;30", "224;175;104", "224;175;104", "168;134;78", "\x1b[33m"),
+        "alert": ("72;34;46", "247;118;142", "247;118;142", "184;82;104", "\x1b[31m"),
+        "gcp": ("34;56;74", "125;207;255", "205;214;248", "84;142;172", "\x1b[36m"),
+        "idle": ("36;40;59", "136;148;186", "136;148;186", "70;78;108", "\x1b[90m"),
+        "muted": ("32;36;54", "102;112;148", "102;112;148", "64;72;98", "\x1b[90m"),
+    },
+    "catppuccin": {
+        "lbl": "166;173;200",
+        "dim": "127;132;156",
+        "val": "205;214;244",
+        "sep": "69;71;90",
+        "icons": {
+            "context": "137;220;235",
+            "cache": "166;227;161",
+            "speed": "203;166;247",
+            "gemini": "137;180;250",
+            "claude": "250;179;135",
+            "sessions": "249;226;175",
+            "gcp": "137;220;235",
+            "gcp_burn": "249;226;175",
+            "agent": "243;139;168",
+            "orch": "137;180;250",
+        },
+        "base": ("44;46;62", "137;180;250", "205;214;244", "88;91;112", ""),
+        "ctx": ("38;58;74", "137;220;235", "205;214;244", "94;142;164", "\x1b[36m"),
+        "gem_active": ("38;54;86", "137;180;250", "205;214;244", "96;132;192", "\x1b[36m"),
+        "cla_active": ("66;48;40", "250;179;135", "205;214;244", "178;126;98", "\x1b[33m"),
+        "ok": ("38;64;48", "166;227;161", "205;214;244", "104;156;112", "\x1b[32m"),
+        "warn": ("70;58;36", "249;226;175", "249;226;175", "176;150;102", "\x1b[33m"),
+        "alert": ("74;36;48", "243;139;168", "243;139;168", "184;94;118", "\x1b[31m"),
+        "gcp": ("38;58;74", "137;220;235", "205;214;244", "94;142;164", "\x1b[36m"),
+        "idle": ("44;46;62", "166;173;200", "166;173;200", "80;84;104", "\x1b[90m"),
+        "muted": ("40;42;56", "127;132;156", "127;132;156", "74;78;96", "\x1b[90m"),
+    },
+}
+THEMES["gm3"] = THEMES["google"]
 
 ROW_TOKEN_TO_SLOT = {
     "blue": "ctx",
@@ -76,23 +275,33 @@ ROW_TOKEN_TO_SLOT = {
 }
 
 LANG_EN = {
-    "context": "Context ", "ctx": "Ctx ", "cache": "Cache ", "c": "C ",
-    "speed": "Speed ", "spd": "Spd ", "session": "Session ", "burn": "Burn ",
-    "reset": "Reset ", "sess": "Sess ", "sync": "Quota syncing", "cold": " cold!",
-    "live_tag": " · Live", "full": "Full", "soon": "Soon", "warn_sub": " !Sub",
-    "approval": "APPROVAL", "error": "ERR",
+    "context": "Context ", "ctx": "Ctx ", "cache": "Cache ",
+    "speed": "Speed ", "session": "Session ", "sess": "Sess ",
+    "sync": "Quota syncing", "cold": "cold!", "full": "Full",
+    "approval": "APPROVAL REQUIRED", "error": "AGENT ERROR",
+    "out": "out", "hit": "hit",
 }
 LANG_ZH = {
-    "context": "上下文 ", "ctx": "上 ", "cache": "缓存 ", "c": "缓",
-    "speed": "速率 ", "spd": "速 ", "session": "本话 ", "burn": "消耗 ",
-    "reset": "重置 ", "sess": "会话 ", "sync": "配额同步中", "cold": " 冷却!",
-    "live_tag": " · 实时", "full": "满额", "soon": "重刷中", "warn_sub": " !低",
-    "approval": "待审批", "error": "异常",
+    "context": "上下文 ", "ctx": "上文 ", "cache": "缓存 ",
+    "speed": "速率 ", "session": "本话 ", "sess": "会话 ",
+    "sync": "配额同步中", "cold": "冷却!", "full": "满额",
+    "approval": "待审批确认", "error": "代理异常",
+    "out": "出", "hit": "命中",
 }
 
-CAP_4X2_RANK = {
-    "context": 0, "gemini": 1, "gcp": 1, "speed": 2, "claude": 3, "gcp_burn": 3,
-    "cache": 4, "sessions": 5, "agent": 6,
+# Step-down tie-breaker priority: higher trims first when a row overflows
+TRIM_PRIORITY = {
+    "claude_idle": 90,
+    "gemini_idle": 88,
+    "sessions": 70,
+    "gcp_burn": 68,
+    "cache": 60,
+    "speed": 55,
+    "orch": 50,
+    "context": 40,
+    "gemini": 30,
+    "claude": 30,
+    "gcp": 30,
 }
 
 
@@ -266,16 +475,16 @@ def _read_transcript_tail(
     *,
     is_gcp_mode: bool,
     cache_dir: str,
-) -> tuple[float | None, int | None, int | None]:
-    """Read strictly the last 32KB of transcript_path for cache hit, TTL age, and live tok/s."""
+) -> tuple[float | None, int | None, int | None, int | None, int | None]:
+    """Read strictly the last 32KB of transcript_path for cache hit, age, live tok/s, cache_read, and last_out."""
     if not t_path:
-        return (None, None, None)
+        return (None, None, None, None, None)
     try:
         st = os.stat(t_path)
         size = st.st_size
         t_mtime = int(st.st_mtime)
         if size <= 0:
-            return (None, None, None)
+            return (None, None, None, None, None)
         with open(t_path, "rb") as fh:
             if size > TRANSCRIPT_TAIL_BYTES:
                 fh.seek(size - TRANSCRIPT_TAIL_BYTES)
@@ -286,7 +495,7 @@ def _read_transcript_tail(
             else:
                 raw = fh.read()
     except OSError:
-        return (None, None, None)
+        return (None, None, None, None, None)
 
     steps = []
     for bline in raw.splitlines():
@@ -310,14 +519,17 @@ def _read_transcript_tail(
 
     cache_hit = None
     cache_age = None
+    cache_read_tok = None
     for s in reversed(steps):
         if s["type"] == "PLANNER_RESPONSE" and (s["inp"] + s["cr"]) > 0:
             cache_hit = (s["cr"] / (s["inp"] + s["cr"])) * 100.0
+            cache_read_tok = s["cr"] if s["cr"] > 0 else None
             if s["ts"] is not None:
                 cache_age = max(0, now_ts - s["ts"])
             break
 
     live_tps = None
+    last_out_tok = None
     n_steps = len(steps)
     for i in range(n_steps - 1, -1, -1):
         s = steps[i]
@@ -331,6 +543,7 @@ def _read_transcript_tail(
                 dt = t_mtime - s["ts"]
             if dt is not None and 1 <= dt <= 300:
                 live_tps = int(round(s["out"] / dt))
+                last_out_tok = s["out"]
                 break
 
     # Best-effort update of gcp_win/<cid>.tsv when in GCP mode (silently ignored in read-only sandbox)
@@ -367,7 +580,7 @@ def _read_transcript_tail(
         except OSError:
             pass
 
-    return (cache_hit, cache_age, live_tps)
+    return (cache_hit, cache_age, live_tps, cache_read_tok, last_out_tok)
 
 
 def read_alerts_dir(alerts_dir: str, now_ts: int) -> list[dict]:
@@ -467,216 +680,81 @@ def _maybe_trigger_bg_refresh(
         return
 
 
-def _item_plain(it: dict) -> str:
-    icon = it.get("icon", "")
-    body = "".join(p[0] for p in it["parts"])
-    return f"{icon} {body}" if icon else body
-
-
 def _cap_chrome(style: str) -> int:
-    if style == "minimal":
+    if style in ("minimal", "clean"):
         return 0
-    if style == "ghost":
+    if style in ("pill_flat", "pill_round", "ghost"):
         return 2
     return 4
 
 
-def _cap_width(it: dict, style: str) -> int:
-    return cm.disp_width(_item_plain(it)) + int(it.get("pad", 0)) + _cap_chrome(style)
+def _parts_plain(icon: str, parts: list[tuple[str, str]]) -> str:
+    body = "".join(p[0] for p in parts)
+    return f"{icon} {body}" if icon else body
 
 
-def _clamp_item(it: dict, budget: int, style: str) -> dict:
+def _tier_width(icon: str, parts: list[tuple[str, str]], style: str) -> int:
+    return cm.disp_width(_parts_plain(icon, parts)) + _cap_chrome(style)
+
+
+def _clamp_parts(icon: str, parts: list[tuple[str, str]], budget: int, style: str) -> list[tuple[str, str]]:
     chrome = _cap_chrome(style)
-    ipx = 2 if it.get("icon") else 0
+    ipx = (cm.disp_width(icon) + 1) if icon else 0
     txt_max = budget - chrome - ipx
     if txt_max <= 1:
-        return {**it, "parts": [("…", "val")], "pad": 0}
-    cur_w = sum(cm.disp_width(p[0]) for p in it["parts"])
+        return [("…", "val")]
+    cur_w = sum(cm.disp_width(p[0]) for p in parts)
     if cur_w <= txt_max:
-        return it
+        return parts
     rem = txt_max
-    new_parts = []
-    for txt, role in it["parts"]:
+    out = []
+    for txt, role in parts:
         if rem <= 0:
             break
         w = cm.disp_width(txt)
         if w <= rem:
-            new_parts.append((txt, role))
+            out.append((txt, role))
             rem -= w
         else:
-            new_parts.append((cm.truncate_to_width(txt, rem), role))
+            out.append((cm.truncate_to_width(txt, rem), role))
             rem = 0
-    return {**it, "parts": new_parts, "pad": 0}
-
-
-def _compact_item(it: dict, lvl: int, L: dict) -> dict:
-    cid = it["cap_id"]
-    parts = list(it["parts"])
-    if cid == "context":
-        if lvl >= 2:
-            parts = [p for p in parts if p[1] != "acc" or "!" in p[0]]
-            parts = [(L["ctx"] if p[1] == "lbl" and p[0] == L["context"] else p[0].rstrip() if p[1] == "val" else p[0], p[1]) for p in parts]
-        if lvl >= 3:
-            vals = [p for p in parts if p[1] == "val"]
-            if vals:
-                parts = [(vals[0][0].replace(" ", ""), "val")]
-    elif cid == "cache":
-        parts = [p for p in parts if not (lvl >= 1 and p[1] == "lbl" and p[0] == L["live_tag"])]
-        if lvl >= 2:
-            parts = [(L["c"] if p[1] == "lbl" else p[0], p[1]) for p in parts]
-            parts = [("!" if p[1] == "acc" and ("cold" in p[0] or "冷却" in p[0] or "3m" in p[0]) else p[0], p[1]) for p in parts]
-    elif cid == "speed":
-        vals = [p for p in parts if p[1] == "val"]
-        if vals:
-            v = vals[0][0].replace(" tok/s", "t/s")
-            if lvl >= 3:
-                parts = [(v.replace("t/s", ""), "val")]
-            elif lvl >= 2:
-                parts = [(v, "val")]
-            else:
-                parts = [(L["spd"], "lbl"), (v, "val")]
-    elif cid in ("gemini", "claude"):
-        short_lbl = ("G " if lvl >= 3 else "Gem ") if cid == "gemini" else ("Cl " if lvl >= 3 else "Cla ")
-        out = []
-        for idx, (txt, role) in enumerate(parts):
-            if idx == 0 and role == "lbl" and lvl >= 2:
-                out.append((short_lbl, role))
-            elif role == "lbl" and txt.startswith("(↻") and lvl >= 1:
-                continue
-            elif role == "acc" and ("■" in txt or "□" in txt) and lvl >= 2:
-                continue
-            elif role == "lbl" and txt == " · Wk:" and lvl >= 2:
-                out.append(("·", role))
-            elif role == "val":
-                t2 = txt[3:] if (lvl >= 2 and txt.startswith("5h:")) else txt
-                if lvl >= 3 and "." in t2 and t2.endswith("%"):
-                    try:
-                        t2 = f"{round(float(t2[:-1]))}%"
-                    except ValueError:
-                        pass
-                out.append((t2, role))
-            else:
-                out.append((txt, role))
-        parts = out
-    elif cid == "gcp":
-        if lvl >= 3 and parts and parts[0][1] == "lbl":
-            parts[0] = ("G ", "lbl")
-    elif cid == "gcp_burn":
-        if lvl >= 2 and parts and parts[0][1] == "lbl":
-            parts[0] = ("" if lvl >= 3 else "Σ ", "lbl")
-    elif cid == "sessions":
-        if lvl >= 2:
-            vals = [p for p in parts if p[1] == "val"]
-            if vals:
-                parts = [vals[0]]
-        elif lvl >= 1 and len(parts) >= 3 and parts[2][0].startswith(" · 1h:"):
-            parts = parts[:2]
-    return {**it, "parts": parts}
-
-
-def _expand_col_ws(col_ws: list[int], max_w: int, sep_w: int) -> list[int]:
-    if not col_ws:
-        return col_ws
-    cur_w = sum(col_ws) + (len(col_ws) - 1) * sep_w
-    extra = max_w - cur_w
-    if extra <= 0:
-        return col_ws
-    ws = list(col_ws)
-    for _ in range(extra):
-        mi = ws.index(min(ws))
-        ws[mi] += 1
-    return ws
-
-
-def _pack_grid(items: list[dict], cols: int, max_w: int, sep_w: int, style: str, expand_w: bool) -> list[list[dict]] | None:
-    if not items or cols <= 0:
-        return None
-    nrows = (len(items) + cols - 1) // cols
-    grows = [items[r * cols : (r + 1) * cols] for r in range(nrows)]
-    col_ws = [
-        max((_cap_width(grows[r][c], style) if c < len(grows[r]) else 0) for r in range(nrows))
-        for c in range(cols)
-    ]
-    total_w = sum(col_ws) + (cols - 1) * sep_w
-    if total_w > max_w:
-        return None
-    if expand_w:
-        col_ws = _expand_col_ws(col_ws, max_w, sep_w)
-    out = []
-    for gr in grows:
-        out.append([{**it, "pad": col_ws[c] - _cap_width(it, style)} for c, it in enumerate(gr)])
     return out
 
 
-def _pack_flow(items: list[dict], max_w: int, do_wrap: bool, sep_w: int, style: str) -> list[list[dict]]:
-    if not items:
-        return []
-    if not do_wrap or max_w <= 0:
-        return [items]
-    rows = []
-    cur = []
-    cur_w = 0
-    for it in items:
-        iw = _cap_width(it, style)
-        if not cur:
-            cur = [it]
-            cur_w = iw
-        elif cur_w + sep_w + iw <= max_w:
-            cur.append(it)
-            cur_w += sep_w + iw
-        else:
-            rows.append(cur)
-            cur = [it]
-            cur_w = iw
-    if cur:
-        rows.append(cur)
-    return rows
+def _dedup_tiers(icon: str, raw_tiers: list[list[tuple[str, str]]], style: str) -> list[list[tuple[str, str]]]:
+    """Keep strictly shrinking unique tiers (widest first)."""
+    out = []
+    seen = set()
+    for t in raw_tiers:
+        key = "".join(p[0] for p in t)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(t)
+    # Sort descending by rendered width while keeping original order for ties
+    out.sort(key=lambda t: _tier_width(icon, t, style), reverse=True)
+    return out
 
 
-def _render_capsule(it: dict, sp: tuple, acc_sp: tuple, pal: dict, style: str, tc: bool, tint: bool) -> str:
-    pad_str = " " * int(it.get("pad", 0))
-    plain = _item_plain(it)
-    if style == "minimal" or not tc:
-        c16 = acc_sp[7] if tint else sp[7]
-        core = f"{c16}{plain}{RST}" if c16 else plain
-        return core + pad_str
-
-    glbl = sp[4]
-    vcol = acc_sp[2] if tint else sp[5]
-    body = "".join(
-        f"\x1b[38;2;{glbl if role == 'lbl' else (acc_sp[2] if role == 'acc' else vcol)}m{txt}"
-        for txt, role in it["parts"]
-    )
-    ipfx = f"\x1b[38;2;{acc_sp[2]}m{it['icon']} " if it.get("icon") else ""
-
-    if style == "outline":
-        brd = sp[6]
-        return f"\x1b[38;2;{brd}m[ {ipfx}{body}{pad_str}\x1b[38;2;{brd}m ]{RST}"
-    if style == "ghost":
-        brd = pal.get("ghost_brd", "107;114;128")
-        return f"\x1b[38;2;{brd}m[{ipfx}{body}{pad_str}\x1b[38;2;{brd}m]{RST}"
-    if style == "capsule":
-        gbg = sp[3]
-        return f"\x1b[38;2;{gbg}m\ue0b6\x1b[48;2;{gbg}m {ipfx}{body}{pad_str} \x1b[0;38;2;{gbg}m\ue0b4{RST}"
-    if style == "powerline":
-        return f"\x1b[38;2;{sp[0]}m\ue0b6\x1b[48;2;{sp[0]};38;2;{sp[1]}m {plain}{pad_str} \x1b[0;38;2;{sp[0]}m\ue0b4{RST}"
-    return f"\x1b[48;2;{sp[0]};38;2;{sp[2]}m▎\x1b[38;2;{sp[1]}m {plain}{pad_str} {RST}"
-
-
-def _build_capsules(
+def _build_tiered_capsules(
     payload: dict,
     usage: dict,
     cfg: dict,
     env: dict[str, str],
     *,
     now_ts: int,
-    eff_cols: int,
     is_gcp_mode: bool,
     cache_dir: str,
     t_path: str,
-) -> list[dict]:
+    has_tc: bool,
+    style: str,
+) -> tuple[dict[str, dict], list[dict]]:
+    """Build per-capsule multi-tier specs (T4 -> T0) + pure-stdin high-priority alerts."""
     L = LANG_ZH if cfg.get("language") == "zh" else LANG_EN
-    ind = str(cfg.get("indicator") or "ring")
+    icon_pack_name = str(cfg.get("icons") or "unicode").lower()
+    if not has_tc and icon_pack_name == "nerd":
+        icon_pack_name = "unicode"
+    IC = ICON_PACKS.get(icon_pack_name, ICON_PACKS["unicode"])
     q_prec = str(cfg.get("quota_precision") or "exact")
     sec_metric = str(cfg.get("secondary_metric") or "burn")
     mods = cfg.get("modules") if isinstance(cfg.get("modules"), dict) else {}
@@ -685,8 +763,6 @@ def _build_capsules(
     m_speed = mods.get("speed", True) is not False
     m_quota = mods.get("quota", True) is not False
     m_sess = mods.get("sessions", True) is not False
-    wide_rich = eff_cols >= 118
-    tight_q = eff_cols < 86
 
     model_obj = payload.get("model") if isinstance(payload.get("model"), dict) else {}
     active_family = cm.resolve_quota_family(model_obj)
@@ -699,70 +775,116 @@ def _build_capsules(
         compaction_limit=user_comp_lim if isinstance(user_comp_lim, int) else 0,
     )
 
-    cache_hit, cache_age, live_tps = _read_transcript_tail(
+    cache_hit, cache_age, live_tps, cache_read_tok, last_out_tok = _read_transcript_tail(
         t_path, now_ts, is_gcp_mode=is_gcp_mode, cache_dir=cache_dir
     )
     if cache_hit is None:
         cur_u = cw_obj.get("current_usage")
         if isinstance(cur_u, dict):
-            den = int(cur_u.get("input_tokens") or 0) + int(cur_u.get("cache_read_input_tokens") or 0) + int(cur_u.get("cache_creation_input_tokens") or 0)
+            cr_in = int(cur_u.get("cache_read_input_tokens") or 0)
+            den = int(cur_u.get("input_tokens") or 0) + cr_in + int(cur_u.get("cache_creation_input_tokens") or 0)
             if den > 0:
-                cache_hit = (int(cur_u.get("cache_read_input_tokens") or 0) / den) * 100.0
+                cache_hit = (cr_in / den) * 100.0
+                if cr_in > 0:
+                    cache_read_tok = cr_in
 
-    items = []
+    caps: dict[str, dict] = {}
+    stdin_alerts: list[dict] = []
 
-    # 1. Context (Single Effective Auto-Compact Ceiling + >200k accent)
+    def _reg(cap_id: str, icon: str, tiers: list[list[tuple[str, str]]], slot: str, *, bold_val: bool = False, trim_key: str | None = None) -> None:
+        caps[cap_id] = {
+            "cap_id": cap_id,
+            "icon": icon,
+            "tiers": _dedup_tiers(icon, tiers, style),
+            "slot": slot,
+            "bold_val": bold_val,
+            "trim_key": trim_key or cap_id,
+        }
+
+    # 1. Context (Zero progress bar; clean numeric + effective auto-compact ceiling + !200k)
     if m_ctx:
         cp = ctx_info["pct"]
         if cp is not None:
             cp_r = int(round(cp))
             ex200 = bool(ctx_info["exceeds_200k"])
             slot = "alert" if (cp_r >= 90 or (ex200 and cp_r >= 75)) else ("warn" if (cp_r >= 75 or ex200) else "ctx")
-            icon = "▲" if slot == "alert" else (cm.ring_glyph(cp_r) if ind == "ring" else "")
-            parts = [(L["context"] if wide_rich else L["ctx"], "lbl"), (f"{cp_r}%", "val")]
-            if ex200 and cp_r < 90:
-                parts.append((" !200k", "acc"))
-            if ind == "bar" or wide_rich:
-                parts.append((f" {cm.bar6_glyph(cp_r)}", "acc"))
-            items.append({"cap_id": "context", "icon": icon, "parts": parts, "slot": slot, "tint": slot != "ctx"})
-        else:
-            items.append({"cap_id": "context", "icon": "◈", "parts": [("Faiz", "val")], "slot": "ctx", "tint": False})
+            val_role = "acc" if slot in ("warn", "alert") else "val"
+            used_tok = ctx_info.get("used_tokens")
+            eff_max = ctx_info.get("effective_max")
+            abs_full = f"{cm.fmt_tokens(used_tok)}/{cm.fmt_tokens(eff_max)}" if (used_tok is not None and eff_max) else (cm.fmt_tokens(used_tok) if used_tok is not None else "")
+            abs_short = cm.fmt_tokens(used_tok) if used_tok is not None else ""
+            ex_tag = [(" !200k", "warn_acc")] if ex200 else []
+            ex_bang = [("!", "warn_acc")] if ex200 else []
 
-    # 2. Prompt Cache Hit & TTL Cooldown
+            tiers: list[list[tuple[str, str]]] = []
+            if abs_full:
+                tiers.append([(L["context"], "lbl"), (f"{cp_r}%", val_role), (f" · {abs_full}", "dim"), *ex_tag])
+                tiers.append([(L["ctx"], "lbl"), (f"{cp_r}%", val_role), (f" {abs_full}", "dim"), *ex_tag])
+                tiers.append([(f"{cp_r}%", val_role), (f" {abs_short}", "dim"), *ex_tag])
+                tiers.append([(f"{cp_r}%", val_role), *ex_bang, (f" {abs_short}", "dim")])
+            else:
+                tiers.append([(L["context"], "lbl"), (f"{cp_r}%", val_role), *ex_tag])
+                tiers.append([(L["ctx"], "lbl"), (f"{cp_r}%", val_role), *ex_tag])
+                tiers.append([(f"{cp_r}%", val_role), *ex_tag])
+            tiers.append([(f"{cp_r}%", val_role), *ex_bang])
+            _reg("context", IC["context"], tiers, slot, bold_val=True)
+        else:
+            _reg("context", IC["context"], [[("Faiz", "val")]], "ctx", bold_val=True)
+
+    # 2. Prompt Cache (Hit % + Hit Tokens + Real 5m TTL Countdown — zero hollow 'Live')
     if m_cache:
         if cache_hit is not None:
             if cache_age is not None and cache_age >= 240:
-                c_slot, c_tag, c_tint = "alert", L["cold"], True
+                c_slot, ttl_full, ttl_short, ttl_role = "alert", L["cold"], L["cold"], "acc"
             elif cache_age is not None and cache_age >= 180:
-                c_slot, c_tag, c_tint = "warn", " !3m", True
+                rem_s = cm.fmt_ttl_countdown(cache_age, tight=False)
+                rem_t = cm.fmt_ttl_countdown(cache_age, tight=True)
+                c_slot, ttl_full, ttl_short, ttl_role = "warn", f"TTL {rem_s}", rem_t, "acc"
             elif cache_hit < 50:
-                c_slot, c_tag, c_tint = "warn", " !", True
+                c_slot, ttl_full, ttl_short, ttl_role = "warn", "low!", "!", "acc"
             else:
-                c_slot, c_tag, c_tint = "ok", "", False
-            parts = [(L["cache"], "lbl"), (f"{cache_hit:.1f}%", "val")]
-            if c_tag:
-                parts.append((c_tag, "acc"))
-            elif wide_rich and cache_age is not None:
-                parts.append((L["live_tag"], "lbl"))
-            icon = "▲" if c_slot == "alert" else (cm.ring_glyph(cache_hit) if ind == "ring" else "●")
-            items.append({"cap_id": "cache", "icon": icon, "parts": parts, "slot": c_slot, "tint": c_tint})
-        elif ctx_info["pct"] is not None:
-            items.append({"cap_id": "cache", "icon": "○", "parts": [(L["cache"], "lbl"), ("--", "lbl")], "slot": "muted", "tint": False})
+                rem_s = cm.fmt_ttl_countdown(cache_age, tight=False)
+                rem_t = cm.fmt_ttl_countdown(cache_age, tight=True)
+                c_slot = "ok"
+                ttl_full = f"TTL {rem_s}" if rem_s else ""
+                ttl_short = rem_t
+                ttl_role = "dim"
+            v_role = "acc" if c_slot in ("warn", "alert") else "val"
+            hit_str = cm.fmt_tokens(cache_read_tok) if cache_read_tok else ""
+            pct_1 = f"{cache_hit:.1f}%"
+            pct_0 = f"{int(round(cache_hit))}%"
 
-    # 3. Live Token Speed
+            tiers = []
+            if hit_str and ttl_full:
+                tiers.append([(L["cache"], "lbl"), (pct_1, v_role), (f" · {hit_str} · ", "dim"), (ttl_full, ttl_role)])
+            if ttl_full:
+                tiers.append([(L["cache"], "lbl"), (pct_1, v_role), (" · ", "dim"), (ttl_short if c_slot == "ok" else ttl_full, ttl_role)])
+                tiers.append([(pct_1, v_role), (" ", "dim"), (ttl_short, ttl_role)])
+            else:
+                if hit_str:
+                    tiers.append([(L["cache"], "lbl"), (pct_1, v_role), (f" · {hit_str}", "dim")])
+                tiers.append([(L["cache"], "lbl"), (pct_1, v_role)])
+            tiers.append([(pct_1, v_role)])
+            tiers.append([(pct_0, v_role)])
+            _reg("cache", IC["cache"], tiers, c_slot)
+        elif ctx_info["pct"] is not None:
+            _reg("cache", IC["cache"], [[(L["cache"], "lbl"), ("--", "dim")], [("--", "dim")]], "muted")
+
+    # 3. Live Token Speed (tok/s + optional last turn output tokens)
     if m_speed:
         if live_tps is not None and live_tps > 0:
-            s_slot = "alert" if live_tps < 10 else ("warn" if live_tps < 25 else "ok")
-            s_unit = " tok/s" if wide_rich else "t/s"
-            items.append({
-                "cap_id": "speed",
-                "icon": "▲" if s_slot == "alert" else "▸",
-                "parts": [(L["speed"], "lbl"), (f"{live_tps}{s_unit}", "val")],
-                "slot": s_slot,
-                "tint": s_slot != "ok",
-            })
+            s_slot = "alert" if live_tps < 10 else ("warn" if live_tps < 25 else "base")
+            v_role = "acc" if s_slot in ("warn", "alert") else "val"
+            out_str = f" · {cm.fmt_tokens(last_out_tok)} {L['out']}" if last_out_tok else ""
+            tiers = []
+            if out_str:
+                tiers.append([(L["speed"], "lbl"), (f"{live_tps} tok/s", v_role), (out_str, "dim")])
+            tiers.append([(L["speed"], "lbl"), (f"{live_tps} tok/s", v_role)])
+            tiers.append([(f"{live_tps} tok/s", v_role)])
+            tiers.append([(f"{live_tps}t/s", v_role)])
+            _reg("speed", IC["speed"], tiers, s_slot)
         elif ctx_info["pct"] is not None:
-            items.append({"cap_id": "speed", "icon": "▸", "parts": [(L["speed"], "lbl"), ("--", "lbl")], "slot": "muted", "tint": False})
+            _reg("speed", IC["speed"], [[(L["speed"], "lbl"), ("--", "dim")], [("--", "dim")]], "muted")
 
     # 4. Quota (Sub Mode) vs GCP ADC 60s Rate (GCP Mode — strictly isolated!)
     in_q = payload.get("quota") if isinstance(payload.get("quota"), dict) else {}
@@ -795,21 +917,68 @@ def _build_capsules(
             rpm_w = int(env.get("FAIZ_GCP_RPM_WARN") or 12)
             rpm_a = int(env.get("FAIZ_GCP_RPM_ALERT") or 20)
             if adc_ok is False:
-                g_icon, g_slot, g_tint = "▲", "alert", True
-                g_parts = [("GCP ", "lbl"), (f"!ADC · {gcp_procs}p", "acc")]
+                g_slot = "alert"
+                tiers = [
+                    [("GCP ", "lbl"), ("!ADC", "acc"), (f" · {gcp_procs}p", "dim")],
+                    [("!ADC", "acc"), (f" {gcp_procs}p", "dim")],
+                    [("!ADC", "acc")],
+                ]
             elif gcp_tpm >= tpm_a or gcp_rpm >= rpm_a:
-                g_icon, g_slot, g_tint = "▲", "alert", True
-                g_parts = [("GCP ", "lbl"), (f"{cm.fmt_tokens(gcp_tpm)}·{gcp_rpm}r · {gcp_procs}p", "acc")]
+                g_slot = "alert"
+                rate = f"{cm.fmt_tokens(gcp_tpm)}·{gcp_rpm}r"
+                tiers = [
+                    [("GCP 60s ", "lbl"), (rate, "acc"), (f" · {gcp_procs}p", "dim")],
+                    [("GCP ", "lbl"), (rate, "acc"), (f" {gcp_procs}p", "dim")],
+                    [(rate, "acc"), (f" {gcp_procs}p", "dim")],
+                    [(rate, "acc")],
+                ]
             elif gcp_tpm >= tpm_w or gcp_rpm >= rpm_w:
-                g_icon, g_slot, g_tint = "▲", "warn", True
-                g_parts = [("GCP ", "lbl"), (f"{cm.fmt_tokens(gcp_tpm)}·{gcp_rpm}r · {gcp_procs}p", "acc")]
+                g_slot = "warn"
+                rate = f"{cm.fmt_tokens(gcp_tpm)}·{gcp_rpm}r"
+                tiers = [
+                    [("GCP 60s ", "lbl"), (rate, "acc"), (f" · {gcp_procs}p", "dim")],
+                    [("GCP ", "lbl"), (rate, "acc"), (f" {gcp_procs}p", "dim")],
+                    [(rate, "acc"), (f" {gcp_procs}p", "dim")],
+                    [(rate, "acc")],
+                ]
             elif gcp_tpm == 0 and gcp_rpm == 0:
-                g_icon, g_slot, g_tint = "○", "base", False
-                g_parts = [("GCP ", "lbl"), (f"Idle · {gcp_procs}p", "val")]
+                g_slot = "gcp"
+                tiers = [
+                    [("GCP 60s ", "lbl"), ("Idle", "val"), (f" · {gcp_procs}p", "dim")],
+                    [("GCP ", "lbl"), ("Idle", "val"), (f" {gcp_procs}p", "dim")],
+                    [("Idle", "val"), (f" {gcp_procs}p", "dim")],
+                    [("Idle", "val")],
+                ]
             else:
-                g_icon, g_slot, g_tint = "●", "base", False
-                g_parts = [("GCP ", "lbl"), (f"{cm.fmt_tokens(gcp_tpm)}·{gcp_rpm}r · {gcp_procs}p", "val")]
-            items.append({"cap_id": "gcp", "icon": g_icon, "parts": g_parts, "slot": g_slot, "tint": g_tint})
+                g_slot = "gcp"
+                rate = f"{cm.fmt_tokens(gcp_tpm)}·{gcp_rpm}r"
+                tiers = [
+                    [("GCP 60s ", "lbl"), (rate, "val"), (f" · {gcp_procs}p", "dim")],
+                    [("GCP ", "lbl"), (rate, "val"), (f" {gcp_procs}p", "dim")],
+                    [(rate, "val"), (f" {gcp_procs}p", "dim")],
+                    [(rate, "val")],
+                ]
+            _reg("gcp", IC["gcp"], tiers, g_slot, bold_val=True)
+
+            # GCP channel burn capsule
+            burn_obj = usage.get("burn") if isinstance(usage.get("burn"), dict) else {}
+            by_ch = burn_obj.get("by_channel") if isinstance(burn_obj.get("by_channel"), dict) else {}
+            gcp_ch = by_ch.get("gcp") if isinstance(by_ch.get("gcp"), dict) else {}
+            b1h = int(gcp_ch.get("tokens_1h") or 0)
+            b24h = int(gcp_ch.get("tokens_24h") or 0)
+            proj = (
+                env.get("FAIZ_GCP_PROJECT")
+                or env.get("GOOGLE_CLOUD_PROJECT")
+                or usage.get("adc_project_id")
+                or ""
+            ).strip()
+            proj_s = cm.truncate_to_width(proj, 14) if proj else "GCP"
+            b_tiers = [
+                [(f"{proj_s} ", "lbl"), (cm.fmt_tokens(b1h), "val"), (f"/{cm.fmt_tokens(b24h)}", "dim")],
+                [(cm.fmt_tokens(b1h), "val"), (f"/{cm.fmt_tokens(b24h)}", "dim")],
+                [(cm.fmt_tokens(b1h), "val")],
+            ]
+            _reg("gcp_burn", IC["gcp_burn"], b_tiers, "base")
         else:
             u_rst5 = usage.get("sub_5h_reset_at_epoch")
             u_rstwk = usage.get("sub_wk_reset_at_epoch")
@@ -826,7 +995,6 @@ def _build_capsules(
                 pro5 = u_pro5
             if prowk is not None and prowk <= 0:
                 pro5 = 0.0
-
             rem5_sec = _in_reset_sec("gemini-5h")
             if rem5_sec is None and isinstance(u_rst5, int) and u_rst5 > 0 and not u_5h_exp:
                 rem5_sec = max(0, u_rst5 - now_ts)
@@ -843,36 +1011,114 @@ def _build_capsules(
             cla_rem5 = _in_reset_sec("3p-5h")
             cla_pace5 = cm.compute_quota_pace(cla5, cla_rem5, cm.WINDOW_5H_SECONDS)
 
-            if pro5 is not None or prowk is not None:
-                g_over = bool(pace5 and pace5["show_eta"])
-                g_slot = "alert" if (pro5 is not None and pro5 < 20) else ("warn" if (pro5 is not None and pro5 < 40) or g_over else ("ctx" if active_family == "gemini" else "base"))
-                g_icon = "▲" if g_slot == "alert" else (cm.ring_glyph(pro5) if (ind == "ring" and pro5 is not None) else "")
-                g_lbl = "Gemini* " if (active_family == "gemini" and wide_rich) else "Gemini "
-                g_parts = [(g_lbl, "lbl"), (f"5h:{cm.fmt_quota_pct(pro5, q_prec, tight_q)}%" if pro5 is not None else "5h:--", "val")]
-                if wide_rich and rem5_sec and rem5_sec > 0:
-                    g_parts.append((f"(↻{cm.fmt_duration(rem5_sec)})", "lbl"))
-                if g_over and pace5 and pace5["runs_out_seconds"] is not None:
-                    g_parts.append((f" ↑~{cm.fmt_duration(pace5['runs_out_seconds'])}!", "acc"))
-                if prowk is not None:
-                    g_parts.append((" · Wk:", "lbl"))
-                    g_parts.append((f"{cm.fmt_quota_pct(prowk, q_prec, tight_q)}%", "val"))
-                items.append({"cap_id": "gemini", "icon": g_icon, "parts": g_parts, "slot": g_slot, "tint": g_slot in ("warn", "alert")})
-            else:
-                items.append({"cap_id": "gemini", "icon": "○", "parts": [(L["sync"], "lbl")], "slot": "muted", "tint": False})
+            def _build_pool(
+                cap_id: str,
+                name: str,
+                short_name: str,
+                icon: str,
+                p5: float | None,
+                pwk: float | None,
+                rem_s: int | None,
+                pace: dict | None,
+                is_active: bool,
+                active_slot: str,
+            ) -> None:
+                if p5 is None and pwk is None:
+                    if cap_id == "gemini":
+                        _reg(cap_id, icon, [[(L["sync"], "dim")], [("--", "dim")]], "muted")
+                    return
+                vals = [x for x in (p5, pwk) if x is not None]
+                min_v = min(vals)
+                over = bool(pace and pace["show_eta"])
+                is_alert = (p5 is not None and p5 < 20) or min_v < 15
+                is_warn = (p5 is not None and p5 < 40) or over
+                if is_alert:
+                    slot = "alert"
+                elif is_warn:
+                    slot = "warn"
+                elif is_active:
+                    slot = active_slot
+                else:
+                    slot = "idle"
 
-            if cla5 is not None or cla_wk is not None:
-                c_min = min(x for x in (cla5, cla_wk) if x is not None)
-                c_over = bool(cla_pace5 and cla_pace5["show_eta"])
-                c_slot = "alert" if c_min < 20 else ("warn" if (c_min < 40 or c_over) else ("ctx" if active_family == "3p" else "base"))
-                c_icon = "▲" if c_slot == "alert" else (cm.ring_glyph(c_min) if ind == "ring" else "")
-                c_lbl = "Claude* " if (active_family == "3p" and wide_rich) else "Claude "
-                c_parts = [(c_lbl, "lbl"), (f"5h:{cm.fmt_quota_pct(cla5, q_prec, tight_q)}%" if cla5 is not None else "5h:--", "val")]
-                if c_over and cla_pace5 and cla_pace5["runs_out_seconds"] is not None:
-                    c_parts.append((f" ↑~{cm.fmt_duration(cla_pace5['runs_out_seconds'])}!", "acc"))
-                if cla_wk is not None:
-                    c_parts.append((" · Wk:", "lbl"))
-                    c_parts.append((f"{cm.fmt_quota_pct(cla_wk, q_prec, tight_q)}%", "val"))
-                items.append({"cap_id": "claude", "icon": c_icon, "parts": c_parts, "slot": c_slot, "tint": c_slot in ("warn", "alert")})
+                # TrueColor uses tinted surface + luminance contrast (ZERO '*').
+                # Only non-TrueColor ANSI mode adds subtle '•' for active pool.
+                act_mark = "•" if (is_active and not has_tc) else ""
+                v_role = "acc" if slot in ("warn", "alert") else ("val" if is_active else "lbl")
+                lbl_role = "lbl" if is_active else "dim"
+                eta_part = [(f" ↑~{cm.fmt_duration(pace['runs_out_seconds'])}!", "acc")] if (over and pace and pace.get("runs_out_seconds") is not None) else []
+                rst_part = [(f"(↻{cm.fmt_duration(rem_s)})", "dim")] if (rem_s and rem_s > 0) else []
+
+                # Smart silent folding for untouched inactive full pools (both 5h & 7d == 100%)
+                both_full = (p5 is not None and p5 >= 99.95) and (pwk is None or pwk >= 99.95)
+                if not is_active and both_full and not over:
+                    tiers = [
+                        [(f"{name} ", "dim"), (L["full"], "lbl")],
+                        [(f"{name} ", "dim"), ("100%", "lbl")],
+                        [("100%", "dim")],
+                    ]
+                    _reg(cap_id, icon, tiers, "idle", bold_val=False, trim_key=f"{cap_id}_idle")
+                    return
+
+                p5_ex = f"{cm.fmt_quota_pct(p5, q_prec, False)}%" if p5 is not None else "--"
+                p5_int = f"{cm.fmt_quota_pct(p5, 'int', True)}%" if p5 is not None else "--"
+                pwk_ex = f"{cm.fmt_quota_pct(pwk, q_prec, False)}%" if pwk is not None else None
+                pwk_int = f"{cm.fmt_quota_pct(pwk, 'int', True)}%" if pwk is not None else None
+
+                tiers = []
+                if is_active:
+                    # T4: Gemini 5h 97.40%(↻4h28m) · 7d 28.90%
+                    t4 = [(f"{name}{act_mark} ", lbl_role), ("5h ", "dim"), (p5_ex, v_role), *rst_part, *eta_part]
+                    if pwk_ex is not None:
+                        t4 += [(" · 7d ", "dim"), (pwk_ex, v_role)]
+                    tiers.append(t4)
+                    # T3: Gemini 97.40%(↻4h28m) · 28.90%
+                    t3 = [(f"{name}{act_mark} ", lbl_role), (p5_ex, v_role), *rst_part, *eta_part]
+                    if pwk_ex is not None:
+                        t3 += [(" · ", "dim"), (pwk_ex, v_role)]
+                    tiers.append(t3)
+                    # T2: 97%(↻4h28m)·29%
+                    t2 = ([(act_mark, lbl_role)] if act_mark else []) + [(p5_int, v_role), *rst_part, *eta_part]
+                    if pwk_int is not None:
+                        t2 += [("·", "dim"), (pwk_int, v_role)]
+                    tiers.append(t2)
+                    # T1: 97%·29% (+eta if over)
+                    t1 = ([(act_mark, lbl_role)] if act_mark else []) + [(p5_int, v_role)]
+                    if pwk_int is not None:
+                        t1 += [("·", "dim"), (pwk_int, v_role)]
+                    t1 += eta_part
+                    tiers.append(t1)
+                    # T0: 97% (+eta if over)
+                    tiers.append(([(act_mark, lbl_role)] if act_mark else []) + [(p5_int, v_role), *eta_part])
+                else:
+                    # Inactive non-full pool: stays compact & dimmed
+                    t3 = [(f"{name} 5h ", "dim"), (p5_int, v_role), *eta_part]
+                    if pwk_int is not None:
+                        t3 += [(" · 7d ", "dim"), (pwk_int, v_role)]
+                    tiers.append(t3)
+                    t2 = [(f"{short_name} ", "dim"), (p5_int, v_role), *eta_part]
+                    if pwk_int is not None:
+                        t2 += [("·", "dim"), (pwk_int, v_role)]
+                    tiers.append(t2)
+                    t1 = [(p5_int, v_role)]
+                    if pwk_int is not None:
+                        t1 += [("·", "dim"), (pwk_int, v_role)]
+                    tiers.append(t1)
+                    tiers.append([(p5_int, v_role)])
+                _reg(cap_id, icon, tiers, slot, bold_val=is_active, trim_key=cap_id if is_active else f"{cap_id}_idle")
+
+            _build_pool(
+                "gemini", "Gemini", "Gem", IC["gemini"],
+                pro5, prowk, rem5_sec, pace5,
+                is_active=(active_family == "gemini" or active_family is None),
+                active_slot="gem_active",
+            )
+            _build_pool(
+                "claude", "Claude", "Cla", IC["claude"],
+                cla5, cla_wk, cla_rem5, cla_pace5,
+                is_active=(active_family == "3p"),
+                active_slot="cla_active",
+            )
 
     # 5. Session Burn / Secondary Metric
     if m_sess:
@@ -881,51 +1127,210 @@ def _build_capsules(
         sess_tok = (int(tot_in or 0) + int(tot_out or 0)) if (tot_in is not None or tot_out is not None) else None
         tok1h = usage.get("tokens_1h")
         if sec_metric == "burn" and (sess_tok is not None or tok1h is not None):
-            b_txt = cm.fmt_session_tokens(sess_tok, tight=tight_q) if sess_tok is not None else f"{cm.fmt_tokens(tok1h)}/h"
-            b_parts = [(L["session"] if wide_rich else L["burn"], "lbl"), (b_txt, "val")]
-            if wide_rich and sess_tok is not None and isinstance(tok1h, int) and tok1h > 0:
-                b_parts.append((f" · 1h:{cm.fmt_tokens(tok1h)}", "lbl"))
-            items.append({"cap_id": "sessions", "icon": "◆", "parts": b_parts, "slot": "base", "tint": False})
+            b_full = cm.fmt_session_tokens(sess_tok, tight=False) if sess_tok is not None else f"{cm.fmt_tokens(tok1h)}/h"
+            b_tight = cm.fmt_session_tokens(sess_tok, tight=True) if sess_tok is not None else f"{cm.fmt_tokens(tok1h)}/h"
+            has_1h = sess_tok is not None and isinstance(tok1h, int) and tok1h > 0
+            tiers = []
+            if has_1h:
+                tiers.append([(L["session"], "lbl"), (b_full, "val"), (f" · 1h {cm.fmt_tokens(tok1h)}", "dim")])
+                tiers.append([(b_full, "val"), (f" · 1h:{cm.fmt_tokens(tok1h)}", "dim")])
+                tiers.append([(b_tight, "val"), (f" 1h:{cm.fmt_tokens(tok1h)}", "dim")])
+            else:
+                tiers.append([(L["session"], "lbl"), (b_full, "val")])
+            tiers.append([(b_full, "val")])
+            tiers.append([(b_tight, "val")])
+            _reg("sessions", IC["sessions"], tiers, "base")
         else:
             pc = usage.get("sub_count")
             gc = usage.get("gcp_count") or 0
             if pc is not None:
-                items.append({"cap_id": "sessions", "icon": "·", "parts": [(L["sess"], "lbl"), (f"{pc}·{gc}", "val")], "slot": "base", "tint": False})
+                _reg("sessions", IC["sessions"], [
+                    [(L["sess"], "lbl"), (f"{pc}·{gc}", "val")],
+                    [(f"{pc}·{gc}", "val")],
+                ], "base")
 
-    # 6. GCP Channel Burn Capsule (GCP mode only)
-    if is_gcp_mode and m_quota:
-        burn_obj = usage.get("burn") if isinstance(usage.get("burn"), dict) else {}
-        by_ch = burn_obj.get("by_channel") if isinstance(burn_obj.get("by_channel"), dict) else {}
-        gcp_ch = by_ch.get("gcp") if isinstance(by_ch.get("gcp"), dict) else {}
-        b1h = int(gcp_ch.get("tokens_1h") or 0)
-        b24h = int(gcp_ch.get("tokens_24h") or 0)
-        proj = (
-            env.get("FAIZ_GCP_PROJECT")
-            or env.get("GOOGLE_CLOUD_PROJECT")
-            or usage.get("adc_project_id")
-            or ""
-        ).strip()
-        proj_short = cm.truncate_to_width(proj, 14) if (proj and wide_rich) else "GCPΣ"
-        items.append({
-            "cap_id": "gcp_burn",
-            "icon": "◆",
-            "parts": [(f"{proj_short} ", "lbl"), (f"{cm.fmt_tokens(b1h)}/{cm.fmt_tokens(b24h)}", "val")],
-            "slot": "base",
-            "tint": False,
-        })
-
-    # 7. Pure-stdin Agent Approval / Error / Orchestrator Badge (silent when idle!)
+    # 6. Pure-stdin Agent Approval / Error (elevated to alert strip) & Orchestrator badge
     agent_state = str(payload.get("agent_state") or "").lower()
     m_disp = str(model_obj.get("display_name") or model_obj.get("id") or "")
     if "confirm" in agent_state or "approv" in agent_state or "needs" in agent_state:
-        items.append({"cap_id": "agent", "icon": "▲", "parts": [(f"! {L['approval']}", "acc")], "slot": "alert", "tint": True})
+        stdin_alerts.append({"level": "alert", "msg": L["approval"], "priority": 0})
     elif "error" in agent_state:
-        items.append({"cap_id": "agent", "icon": "▲", "parts": [(f"! {L['error']}", "acc")], "slot": "alert", "tint": True})
-    elif "orchestrator" in m_disp.lower() and wide_rich:
+        stdin_alerts.append({"level": "alert", "msg": L["error"], "priority": 0})
+    elif "orchestrator" in m_disp.lower():
         short_m = cm.truncate_to_width(m_disp.replace("Orchestrator", "Orch"), 18)
-        items.append({"cap_id": "agent", "icon": "◈", "parts": [(short_m, "val")], "slot": "ctx", "tint": False})
+        _reg("orch", IC["orch"], [[(short_m, "val")], [("Orch", "val")]], "ctx")
 
-    return items
+    return caps, stdin_alerts
+
+
+def _fit_split_row(
+    left_caps: list[dict],
+    right_caps: list[dict],
+    eff_cols: int,
+    style: str,
+    sep_w: int,
+) -> list[tuple[list[tuple[dict, list[tuple[str, str]]]], list[tuple[dict, list[tuple[str, str]]]]]]:
+    """Independently step down capsules in a single Split-Rail row until it fits eff_cols.
+
+    Returns 1 row [(left, right)] normally, or 2 rows if ultra-narrow (<36c) requires wrapping.
+    """
+    if not left_caps and not right_caps:
+        return []
+
+    all_caps = [*left_caps, *right_caps]
+    n_left = len(left_caps)
+    idxs = [0] * len(all_caps)
+
+    def _side_w(start: int, end: int) -> int:
+        cnt = end - start
+        if cnt <= 0:
+            return 0
+        total = 0
+        for i in range(start, end):
+            c = all_caps[i]
+            total += _tier_width(c["icon"], c["tiers"][idxs[i]], style)
+        return total + (cnt - 1) * sep_w
+
+    def _row_w() -> int:
+        lw = _side_w(0, n_left)
+        rw = _side_w(n_left, len(all_caps))
+        if lw > 0 and rw > 0:
+            return lw + sep_w + rw
+        return lw + rw
+
+    # Step down balanced across tiers: trim verbose labels across the row before sacrificing
+    # real metrics (like Cache TTL or decimal precision) on any single capsule.
+    while _row_w() > eff_cols:
+        best_i = -1
+        best_score = (-999, -1, -1, -1)
+        for i, c in enumerate(all_caps):
+            ti = idxs[i]
+            if ti + 1 >= len(c["tiers"]):
+                continue
+            cur_w = _tier_width(c["icon"], c["tiers"][ti], style)
+            nxt_w = _tier_width(c["icon"], c["tiers"][ti + 1], style)
+            gain = cur_w - nxt_w
+            prio = TRIM_PRIORITY.get(c["trim_key"], 50)
+            eff_depth = ti - (1 if c["trim_key"].endswith("_idle") else 0)
+            score = (-eff_depth, prio, gain, cur_w)
+            if score > best_score:
+                best_score = score
+                best_i = i
+        if best_i == -1:
+            break
+        idxs[best_i] += 1
+
+    # If it fits on 1 line, done!
+    if _row_w() <= eff_cols:
+        left_res = [(all_caps[i], all_caps[i]["tiers"][idxs[i]]) for i in range(n_left)]
+        right_res = [(all_caps[i], all_caps[i]["tiers"][idxs[i]]) for i in range(n_left, len(all_caps))]
+        return [(left_res, right_res)]
+
+    # Ultra-narrow fallback: split left and right onto 2 separate lines if both exist
+    if n_left > 0 and n_left < len(all_caps):
+        out_rows = []
+        for group in (left_caps, right_caps):
+            out_rows.extend(_fit_split_row(group, [], eff_cols, style, sep_w))
+        return out_rows
+
+    # Single-group clamp guarantee: clamp each pill proportionally to <= eff_cols
+    cnt = len(all_caps)
+    per_b = max(4, (eff_cols - (cnt - 1) * sep_w) // cnt)
+    clamped = []
+    used = 0
+    for i, c in enumerate(all_caps):
+        rem_items = cnt - i
+        rem_w = eff_cols - used - (rem_items - 1) * sep_w
+        if rem_w < 4:
+            break
+        parts = c["tiers"][idxs[i]]
+        pw = _tier_width(c["icon"], parts, style)
+        budget = min(pw, max(per_b, rem_w // rem_items)) if pw > rem_w else pw
+        budget = min(budget, rem_w)
+        c_parts = _clamp_parts(c["icon"], parts, budget, style)
+        clamped.append((c, c_parts))
+        used += _tier_width(c["icon"], c_parts, style) + sep_w
+    return [(clamped, [])]
+
+
+def _render_pill(
+    cap: dict,
+    parts: list[tuple[str, str]],
+    pal: dict,
+    style: str,
+    tc: bool,
+    cap_cols: dict,
+    color_mode: str,
+    row_slot: str,
+) -> str:
+    icon = cap["icon"]
+    plain = _parts_plain(icon, parts)
+    c_tok = str(cap_cols.get(cap["cap_id"], "auto")).lower()
+    if c_tok != "auto" and c_tok in ROW_TOKEN_TO_SLOT:
+        slot = ROW_TOKEN_TO_SLOT[c_tok]
+    elif color_mode == "row" and row_slot and cap["slot"] not in ("warn", "alert"):
+        slot = row_slot
+    else:
+        slot = cap["slot"]
+
+    sp = pal.get(slot, pal["base"])
+    bg_rgb, acc_rgb, val_rgb, brd_rgb, c16 = sp
+
+    if style == "minimal" or not tc:
+        return f"{c16}{plain}{RST}" if c16 else plain
+
+    lbl_rgb = pal["lbl"]
+    dim_rgb = pal["dim"]
+    warn_rgb = pal["warn"][1]
+    icon_rgb = acc_rgb if slot in ("warn", "alert", "idle", "muted") else pal["icons"].get(cap["cap_id"], acc_rgb)
+    bold_pfx = "1;" if (cap.get("bold_val") and slot not in ("idle", "muted")) else ""
+
+    use_bg = style in ("pill_flat", "pill_round", "capsule", "powerline", "pill")
+    bg_code = f"\x1b[48;2;{bg_rgb}m" if use_bg else ""
+
+    segs = []
+    if icon:
+        segs.append(f"\x1b[0;{('48;2;' + bg_rgb + ';') if use_bg else ''}38;2;{icon_rgb}m{icon} ")
+
+    for txt, role in parts:
+        if role == "lbl":
+            fg = lbl_rgb
+            b = ""
+        elif role == "dim":
+            fg = dim_rgb
+            b = ""
+        elif role == "warn_acc":
+            fg = warn_rgb
+            b = "1;"
+        elif role == "acc":
+            fg = acc_rgb
+            b = "1;"
+        else:
+            fg = val_rgb
+            b = bold_pfx
+        if use_bg:
+            segs.append(f"\x1b[0;48;2;{bg_rgb};{b}38;2;{fg}m{txt}")
+        else:
+            segs.append(f"\x1b[0;{b}38;2;{fg}m{txt}")
+
+    inner = "".join(segs)
+
+    if style == "pill_flat":
+        return f"{bg_code} {inner}{bg_code} {RST}"
+    if style == "pill_round":
+        return f"\x1b[0;38;2;{bg_rgb}m\ue0b6{bg_code}{inner}\x1b[0;38;2;{bg_rgb}m\ue0b4{RST}"
+    if style == "capsule":
+        return f"\x1b[0;38;2;{bg_rgb}m\ue0b6{bg_code} {inner}{bg_code} \x1b[0;38;2;{bg_rgb}m\ue0b4{RST}"
+    if style == "powerline":
+        return f"\x1b[0;38;2;{bg_rgb}m\ue0b6{bg_code} {inner}{bg_code} \x1b[0;38;2;{bg_rgb}m\ue0b4{RST}"
+    if style == "pill":
+        return f"\x1b[0;48;2;{bg_rgb};38;2;{icon_rgb}m▎{bg_code} {inner}{bg_code} {RST}"
+    if style == "outline":
+        return f"\x1b[0;38;2;{brd_rgb}m[ {inner}\x1b[0;38;2;{brd_rgb}m ]{RST}"
+    if style == "ghost":
+        return f"\x1b[0;38;2;{brd_rgb}m[{inner}\x1b[0;38;2;{brd_rgb}m]{RST}"
+    # clean (borderless)
+    return f"{inner}{RST}"
 
 
 def render_statusline(
@@ -939,7 +1344,7 @@ def render_statusline(
     cache_dir: str | None = None,
     entry_bin: str = "",
 ) -> str:
-    """Pure, deterministic StatusLine renderer (zero network, read-only alerts.d)."""
+    """Pure, deterministic Split-Rail Micro-Pills renderer (zero network, read-only alerts.d)."""
     active_env = env if env is not None else os.environ
     if active_env.get("FAIZ_STATUSLINE_SILENT") == "1":
         return ""
@@ -971,139 +1376,156 @@ def render_statusline(
     theme_name = str(cfg.get("theme") or "google").lower()
     has_tc = _detect_truecolor(active_env, theme_name)
     pal = THEMES.get(theme_name, THEMES["google"])
-    req_style = str(cfg.get("style") or "outline").lower()
+    req_style = str(cfg.get("style") or "pill_flat").lower()
     eff_style = req_style if has_tc else "minimal"
     narrow_cfg = str(cfg.get("narrow_style") or "auto").lower()
-    narrow_style = "minimal" if not has_tc else (narrow_cfg if narrow_cfg in ("outline", "capsule") else ("outline" if eff_style in ("capsule", "pill", "powerline") else eff_style))
-    color_mode = str(cfg.get("color_mode") or "row").lower()
+    color_mode = str(cfg.get("color_mode") or "semantic").lower()
     row_colors = cfg.get("row_colors") if isinstance(cfg.get("row_colors"), list) and cfg.get("row_colors") else ["blue"]
     cap_cols = cfg.get("capsule_colors") if isinstance(cfg.get("capsule_colors"), dict) else {}
-    top_gap = cfg.get("top_gap", True) is not False
-    line_gap = cfg.get("line_gap", True) is not False
-    auto_wrap = cfg.get("auto_wrap", True) is not False
-    L = LANG_ZH if cfg.get("language") == "zh" else LANG_EN
+    top_gap = bool(cfg.get("top_gap", False))
+    line_gap = bool(cfg.get("line_gap", False))
+    mobile_rows = str(cfg.get("mobile_rows") or "2")
 
     term_cols = _resolve_term_width(payload, cfg, active_env)
     eff_cols = max(20, term_cols - 2)
     t_path = _resolve_transcript_path(payload, active_env, home)
 
-    items = _build_capsules(
+    if eff_cols < 56 and has_tc and narrow_cfg in ("pill_flat", "pill_round", "clean", "outline", "capsule"):
+        render_style = narrow_cfg
+    else:
+        render_style = eff_style
+
+    caps, stdin_alerts = _build_tiered_capsules(
         payload, usage, cfg, active_env,
-        now_ts=now, eff_cols=eff_cols, is_gcp_mode=is_gcp_mode,
-        cache_dir=c_dir, t_path=t_path,
+        now_ts=now, is_gcp_mode=is_gcp_mode, cache_dir=c_dir,
+        t_path=t_path, has_tc=has_tc, style=render_style,
     )
-    if not items:
+    if not caps and not stdin_alerts:
         return ""
 
-    # Single-pass matrix packing (2xN wide -> 2-col narrow -> 1-col ultra-narrow)
-    sep_wide = " | " if eff_style == "minimal" else "  "
-    sep_narrow = " | " if narrow_style == "minimal" else ("  " if eff_cols >= 54 else " ")
-    grid_mode = "flow"
-    rows = None
-    render_style = eff_style
+    # Organize capsules into semantic Split-Rail rows (ZERO rigid grid!)
+    def _pick(*ids: str) -> list[dict]:
+        return [caps[i] for i in ids if i in caps]
 
-    if auto_wrap and len(items) >= 4:
-        cols2 = (len(items) + 1) // 2
-        if len(items) >= 5 and eff_cols >= cols2 * 20:
-            for lvl in (0, 1, 2, 3):
-                cand = [_compact_item(it, lvl, L) for it in items] if lvl > 0 else items
-                g = _pack_grid(cand, cols2, eff_cols, cm.disp_width(sep_wide), eff_style, True)
-                if g is not None:
-                    rows, grid_mode, render_style = g, "2x4", eff_style
-                    break
-        if rows is None:
-            m4 = sorted(items, key=lambda x: CAP_4X2_RANK.get(x["cap_id"], 99))
-            n_cols = 1 if eff_cols < 28 else 2
-            sep_n_w = 0 if n_cols == 1 else cm.disp_width(sep_narrow)
-            for lvl in (0, 1, 2, 3):
-                cand = [_compact_item(it, lvl, L) for it in m4] if lvl > 0 else m4
-                g = _pack_grid(cand, n_cols, eff_cols, sep_n_w, narrow_style, True)
-                if g is not None:
-                    rows, grid_mode, render_style = g, "4x2", narrow_style
-                    break
-            if rows is None:
-                cand = [_compact_item(it, 3, L) for it in m4]
-                cell_b = max(10, (eff_cols - sep_n_w) // n_cols)
-                clamped = [_clamp_item(it, cell_b, narrow_style) for it in cand]
-                g = _pack_grid(clamped, n_cols, eff_cols, sep_n_w, narrow_style, True)
-                if g is not None:
-                    rows, grid_mode, render_style = g, "4x2", narrow_style
+    row_specs: list[tuple[list[dict], list[dict]]] = []
+    if eff_cols < 46 and mobile_rows == "3":
+        row_specs.append((_pick("context"), _pick("speed")))
+        row_specs.append((_pick("cache"), _pick("sessions")))
+        if is_gcp_mode:
+            row_specs.append((_pick("gcp"), _pick("gcp_burn")))
+        else:
+            row_specs.append((_pick("gemini"), _pick("claude")))
+    else:
+        r1_left = _pick("context", "cache")
+        if "orch" in caps and eff_cols >= 104:
+            r1_left.append(caps["orch"])
+        r1_right = _pick("speed")
+        row_specs.append((r1_left, r1_right))
 
-    if rows is None:
-        render_style = narrow_style if eff_cols < 86 else eff_style
-        sep_f = " | " if render_style == "minimal" else ("  " if eff_cols >= 54 else " ")
-        clamped = [_clamp_item(it, eff_cols, render_style) for it in items]
-        rows = _pack_flow(clamped, eff_cols, auto_wrap, cm.disp_width(sep_f), render_style)
+        if is_gcp_mode:
+            if eff_cols >= 62:
+                row_specs.append((_pick("gcp", "gcp_burn"), _pick("sessions")))
+            else:
+                row_specs.append((_pick("gcp"), _pick("gcp_burn") or _pick("sessions")))
+        else:
+            row_specs.append((_pick("gemini", "claude"), _pick("sessions")))
 
-    sep = " | " if render_style == "minimal" else (sep_wide if grid_mode == "2x4" else sep_narrow)
-    sep_w = cm.disp_width(sep)
-    is_matrix = grid_mode in ("2x4", "4x2")
+    if render_style == "minimal":
+        sep_str = " | " if eff_cols >= 50 else " "
+        sep_w = cm.disp_width(sep_str)
+        sep_ansi = sep_str
+    elif render_style == "clean":
+        sep_str = " │ " if eff_cols >= 50 else " · "
+        sep_w = cm.disp_width(sep_str)
+        sep_ansi = f"\x1b[0;38;2;{pal['sep']}m{sep_str}{RST}"
+    else:
+        sep_str = " "
+        sep_w = 1
+        sep_ansi = " "
+
+    fitted_rows: list[tuple[list[tuple[dict, list[tuple[str, str]]]], list[tuple[dict, list[tuple[str, str]]]]]] = []
+    for l_caps, r_caps in row_specs:
+        if not l_caps and not r_caps:
+            continue
+        fitted_rows.extend(_fit_split_row(l_caps, r_caps, eff_cols, render_style, sep_w))
 
     rendered_rows = []
-    for ri, row in enumerate(rows):
-        row_tok = str(row_colors[0 if is_matrix else (ri % len(row_colors))]).lower()
+    for ri, (l_items, r_items) in enumerate(fitted_rows):
+        row_tok = str(row_colors[ri % len(row_colors)]).lower()
         row_slot = ROW_TOKEN_TO_SLOT.get(row_tok, "base") if color_mode == "row" else ""
-        segs = []
-        for it in row:
-            c_tok = str(cap_cols.get(it["cap_id"], "auto")).lower()
-            if c_tok != "auto" and c_tok in ROW_TOKEN_TO_SLOT:
-                use_slot = ROW_TOKEN_TO_SLOT[c_tok]
-            elif color_mode == "semantic" or not row_slot:
-                use_slot = it["slot"]
-            else:
-                use_slot = row_slot
-            sp = pal.get(use_slot, pal["base"])
-            acc_sp = pal.get(it["slot"], pal["base"])
-            segs.append(_render_capsule(it, sp, acc_sp, pal, render_style, has_tc, bool(it.get("tint"))))
-        rendered_rows.append(sep.join(segs))
+        l_segs = [_render_pill(c, p, pal, render_style, has_tc, cap_cols, color_mode, row_slot) for c, p in l_items]
+        r_segs = [_render_pill(c, p, pal, render_style, has_tc, cap_cols, color_mode, row_slot) for c, p in r_items]
+        l_w = sum(_tier_width(c["icon"], p, render_style) for c, p in l_items) + max(0, len(l_items) - 1) * sep_w
+        r_w = sum(_tier_width(c["icon"], p, render_style) for c, p in r_items) + max(0, len(r_items) - 1) * sep_w
 
-    grid_w = (sum(_cap_width(it, render_style) for it in rows[0]) + (len(rows[0]) - 1) * sep_w) if is_matrix else eff_cols
-    grid_w = min(grid_w, eff_cols)
-    top_rule = f"\x1b[38;2;54;59;69m{'─' * grid_w}{RST}" if has_tc else ("-" * grid_w)
-    mid_rule = f"\x1b[38;2;54;59;69m{'╌' * grid_w}{RST}" if has_tc else ("-" * grid_w)
+        l_str = sep_ansi.join(l_segs)
+        r_str = sep_ansi.join(r_segs)
+        if l_str and r_str:
+            gap = max(1, eff_cols - l_w - r_w)
+            rendered_rows.append(f"{l_str}{' ' * gap}{r_str}")
+        elif l_str:
+            rendered_rows.append(l_str)
+        elif r_str:
+            rendered_rows.append(r_str)
 
-    if grid_mode == "4x2" and len(rendered_rows) >= 4:
-        body = "\n".join(rendered_rows[:2]) + (f"\n{mid_rule}\n" if line_gap else "\n") + "\n".join(rendered_rows[2:])
-    elif is_matrix and line_gap and len(rendered_rows) > 1:
+    top_rule = f"\x1b[38;2;{pal['sep']}m{'─' * eff_cols}{RST}" if has_tc else ("-" * eff_cols)
+    mid_rule = f"\x1b[38;2;{pal['sep']}m{'╌' * eff_cols}{RST}" if has_tc else ("-" * eff_cols)
+
+    if line_gap and len(rendered_rows) > 1:
         body = f"\n{mid_rule}\n".join(rendered_rows)
     else:
         body = "\n".join(rendered_rows)
 
-    if grid_mode == "2x4" and top_gap:
-        out_lines = [top_rule, body]
-    else:
-        out_lines = [body]
+    out_lines = [top_rule, body] if (top_gap and body) else ([body] if body else [])
 
-    # Silent-until-triggered alerts.d strip (0 lines when healthy, max 1 line when active)
+    # Silent-until-triggered alerts strip (stdin agent alerts + read-only alerts.d)
     if alerts is None:
         alerts_dir = active_env.get("FAIZ_ALERTS_DIR") or os.path.join(c_dir, "alerts.d")
-        alerts = read_alerts_dir(alerts_dir, now)
-    if alerts:
-        parts = []
+        disk_alerts = read_alerts_dir(alerts_dir, now)
+    else:
+        disk_alerts = list(alerts)
+
+    all_alerts = sorted([*stdin_alerts, *disk_alerts], key=lambda a: (a.get("priority", 2), a.get("msg", "")))
+    if all_alerts:
+        icon_pack_name = str(cfg.get("icons") or "unicode").lower()
+        IC = ICON_PACKS.get(icon_pack_name, ICON_PACKS["unicode"])
+        a_items = []
         used_w = 0
-        for a in alerts:
-            tag = f"[! {a['msg']}]" if not a["msg"].startswith("!") else f"[{a['msg']}]"
-            tw = cm.disp_width(tag)
-            add_w = tw + (2 if parts else 0)
+        chrome_a = 2 if (has_tc and render_style in ("pill_flat", "pill_round", "capsule", "powerline", "pill")) else 0
+        for a in all_alerts:
+            lv = a.get("level", "warn")
+            raw_msg = str(a.get("msg") or "").strip()
+            if not raw_msg:
+                continue
+            pfx = f"{IC['agent']} " if (lv == "alert" and not raw_msg.startswith("!")) else ("" if raw_msg.startswith("!") else "! ")
+            txt = f"{pfx}{raw_msg}"
+            tw = cm.disp_width(txt) + chrome_a
+            add_w = tw + (1 if a_items else 0)
             if used_w + add_w > eff_cols:
-                if not parts:
-                    tag = cm.truncate_to_width(tag, eff_cols)
-                    parts.append((a["level"], tag))
+                if not a_items:
+                    txt = cm.truncate_to_width(txt, max(4, eff_cols - chrome_a))
+                    a_items.append((lv, txt))
                 break
-            parts.append((a["level"], tag))
+            a_items.append((lv, txt))
             used_w += add_w
-        if parts:
+        if a_items:
             if has_tc:
-                a_str = "  ".join(
-                    f"\x1b[1;38;2;{'242;139;130' if lv == 'alert' else ('250;204;107' if lv == 'warn' else '138;180;248')}m{t}{RST}"
-                    for lv, t in parts
-                )
+                a_rendered = []
+                for lv, txt in a_items:
+                    aslot = "alert" if lv == "alert" else ("warn" if lv == "warn" else "ctx")
+                    abg, afg = pal[aslot][0], pal[aslot][1]
+                    if render_style == "pill_round":
+                        a_rendered.append(f"\x1b[0;38;2;{abg}m\ue0b6\x1b[48;2;{abg};1;38;2;{afg}m{txt}\x1b[0;38;2;{abg}m\ue0b4{RST}")
+                    elif chrome_a == 2:
+                        a_rendered.append(f"\x1b[0;48;2;{abg};1;38;2;{afg}m {txt} {RST}")
+                    else:
+                        a_rendered.append(f"\x1b[0;1;38;2;{afg}m[{txt}]{RST}")
+                out_lines.append(" ".join(a_rendered))
             else:
-                a_str = "  ".join(
-                    f"\x1b[1;{'31' if lv == 'alert' else ('33' if lv == 'warn' else '36')}m{t}{RST}"
-                    for lv, t in parts
-                )
-            out_lines.append(a_str)
+                out_lines.append(" ".join(
+                    f"\x1b[1;{'31' if lv == 'alert' else ('33' if lv == 'warn' else '36')}m[{txt}]{RST}"
+                    for lv, txt in a_items
+                ))
 
     return "\n".join(out_lines) + "\n"
 

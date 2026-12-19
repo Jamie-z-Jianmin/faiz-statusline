@@ -18,28 +18,42 @@ MODULE_KEYS = ("context", "cache", "speed", "quota", "sessions")
 CAPSULE_COLOR_KEYS = ("context", "cache", "speed", "gemini", "claude", "gcp", "sessions", "agent")
 VALID_CAPSULE_COLOR_TOKENS = ("auto", "blue", "green", "yellow", "red", "slate", "muted")
 VALID_LANGUAGES = ("en", "zh")
-VALID_STYLES = ("outline", "capsule", "ghost", "powerline", "pill", "minimal")
-VALID_NARROW_STYLES = ("auto", "outline", "capsule")
-VALID_INDICATORS = ("ring", "bar")
+VALID_STYLES = ("pill_flat", "pill_round", "clean", "outline", "capsule", "ghost", "powerline", "pill", "minimal")
+VALID_NARROW_STYLES = ("auto", "pill_flat", "pill_round", "clean", "outline", "capsule")
+VALID_ICONS = ("unicode", "nerd", "ascii")
+VALID_MOBILE_ROWS = ("2", "3")
+VALID_INDICATORS = ("ring", "bar", "none")
 VALID_SECONDARY_METRICS = ("burn", "sessions")
-VALID_THEMES = ("google", "nord", "tokyo_night", "catppuccin", "ansi")
-VALID_COLOR_MODES = ("row", "semantic")
+VALID_THEMES = (
+    "google",
+    "gm3",
+    "google_core",
+    "google_tonal",
+    "google_quiet",
+    "nord",
+    "tokyo_night",
+    "catppuccin",
+    "ansi",
+)
+VALID_COLOR_MODES = ("semantic", "row")
 VALID_QUOTA_PRECISIONS = ("exact", "1dp", "int")
 VALID_ROW_COLOR_TOKENS = ("blue", "green", "yellow", "red", "slate", "muted")
 
 DEFAULT_CONFIG: dict[str, Any] = {
-    "version": 2,
+    "version": 3,
     "language": "en",
-    "style": "outline",
+    "style": "pill_flat",
     "narrow_style": "auto",
-    "indicator": "ring",
+    "icons": "unicode",
+    "mobile_rows": "2",
+    "indicator": "none",
     "secondary_metric": "burn",
     "theme": "google",
-    "color_mode": "row",
+    "color_mode": "semantic",
     "quota_precision": "exact",
     "row_colors": ["blue", "blue", "blue", "blue"],
-    "top_gap": True,
-    "line_gap": True,
+    "top_gap": False,
+    "line_gap": False,
     "auto_wrap": True,
     "max_width": 0,
     "compaction_limit": 0,
@@ -81,6 +95,8 @@ def normalize_config(raw: dict[str, Any]) -> dict[str, Any]:
         ("language", VALID_LANGUAGES),
         ("style", VALID_STYLES),
         ("narrow_style", VALID_NARROW_STYLES),
+        ("icons", VALID_ICONS),
+        ("mobile_rows", VALID_MOBILE_ROWS),
         ("indicator", VALID_INDICATORS),
         ("secondary_metric", VALID_SECONDARY_METRICS),
         ("theme", VALID_THEMES),
