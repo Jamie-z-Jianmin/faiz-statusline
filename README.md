@@ -1,14 +1,19 @@
 # Faiz StatusLine (`agy statusline`)
 
+**English** | [简体中文](README.zh-CN.md)
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776ab.svg)](pyproject.toml)
 [![Dependencies: 0](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](pyproject.toml)
+[![Version: 0.8.0](https://img.shields.io/badge/version-0.8.0-8ab4f8.svg)](pyproject.toml)
 
-**Zero-dependency, sub-60ms (`A-Strict` `python3 -S`) Split-Rail TrueColor StatusLine for [Antigravity CLI](https://antigravity.google) (`agy`).**
+**Zero-dependency, sub-60ms (`A-Strict` `python3 -S`) Split-Rail TrueColor StatusLine & Telemetry Board for [Antigravity CLI](https://antigravity.google) (`agy`).**
+
+Pure Python 3.12 standard library · precompiled `.pyc` + import firewall · `agy#698`-safe `1.0s` `select` stdin reader · zero extra network I/O on render hot path · `36–300+` cols zero-overflow geometry.
 
 ---
 
-## Visual Showcase (Two Built-In Presets)
+## 1. Dual-Preset Visual Showcase
 
 ### Preset 1: `stream` — Borderless Telemetry Stream
 > `faiz-statusline config --preset stream` · 1 line on desktop (`≥112c`), natural 2 lines on 2/3/4-split panes & mobile (`36c+`), aligned flush with `agy`'s native header.
@@ -22,24 +27,61 @@
 
 ---
 
-## Highlights
+## 2. Full Telemetry Board (`board` / `status` / `inspect`)
 
-- **Sub-60ms Zero-Dependency `A-Strict` Kernel**: Pure Python 3.12 standard library (0 third-party packages), managed Python symlink (`~/.local/share/faiz-statusline/python3 -S`), precompiled `.pyc`, CI-enforced import firewall, and pure-`os` POSIX double-fork detached refresh (zero `subprocess` import on hot path, zero FD leak).
-- **Resilient `stdin` Protocol (`agy#698` Safe)**: 1.0s `select` deadline + immediate early exit as soon as a complete JSON object parses (never hangs on unclosed stdin), plus clean `EPIPE` exit.
-- **High-Signal, Silent-When-Healthy Telemetry (Zero Extra Network I/O)**:
-  - **Single Effective Context Ceiling**: Clean effective percentage (`67% !200k`, zero cluttered bars) inferring `agy`'s server auto-compact budget + `>200k` warning badge.
-  - **Silent-When-Healthy Prompt Cache**: Clean hit % when warm (`⧉ Cache 99.2%`); surfaces amber `TTL` countdown only when cooling (`3–4m`) and red `cold!` at `≥4m`.
-  - **Dual-Pool Quota Pace & Reset Fallback**: Shows `5h / W` Gemini & Claude quotas; distinguishes the active pool via tinted Google Material 3 surfaces (zero redundant `*`), silently folds untouched inactive `100%` pools, auto-compacts below `100c` so both pools coexist cleanly, surfaces `(↻reset)` only on red alert (`<20%`), and surfaces `↑~ETA!` only when burn rate exceeds `1.05×`.
-  - **Isolated GCP ADC 60s Rate (`AGY_ADC_AUTH=1`)**: Switches Row 2 to multi-process 60s `GCP TPM∙RPM∙Np`, `!ADC` guard, and GCP `1h/24h` burn without touching subscription probes.
-  - **Pure `stdin` Approval & Orchestrator Badges**: Elevates waiting-approval/error states to the top-priority alert strip and shows Orchestrator state directly from `stdin`.
-  - **Extensible Read-Only `alerts.d/*.json` Slot**: Zero lines when healthy; renders at most 1 compact alert strip when external tools drop JSON alert cards (with optional `_watchdog.json` dead-man's switch).
-- **Google Official Dark Palettes & 3-Tier Semantic Icons (`36–300+` cols)**:
-  - **2 Built-in Presets**: `--preset stream` (borderless) and `--preset pills` (`pill_flat` + blank breathing row).
-  - **4 Google Official Dark Themes**: `google` / `gm3` (Gemini & AI Studio Material 3 Dark), `google_core` (Classic 4-Color 300-Tone), `google_tonal` (M3 High-Contrast Filled Tonal), `google_quiet` (Quiet Console), plus `nord`, `tokyo_night`, `catppuccin`, and `ansi`.
-  - **3-Tier Semantic Icon Packs (`--icons unicode|nerd|ascii`)**: Default `unicode` strictly uses `eaw=N` 1-cell symbols (`◫ ⧉ » ✦ ✻ ⛁ ☁ ⚑`) for zero CJK locale width drift; `nerd` unlocks Nerd Font v3 glyphs.
-  - **Styles**: `pill_flat`, `pill_round` (Powerline caps), `stream`, `clean`, `outline`, `capsule`, `ghost`, `powerline`, `pill`, `minimal`.
+Run `faiz-statusline board` (aliases: `status`, `inspect`) anytime for an on-demand, single-screen telemetry dashboard covering Subscription Dual-Pool Pace/ETA, 1h/24h per-model token burn, active `alerts.d` warnings, and isolated GCP ADC (`AGY_ADC_AUTH=1`) 60s TPM/RPM rate gates.
 
-## Quick Start
+```bash
+faiz-statusline board              # Instant cached board (auto-sized 48–88c)
+faiz-statusline board -r           # Synchronous refresh via `agy usage --json` before render
+faiz-statusline status --width 100 # Custom target width (clamped to 48..140 cols)
+faiz-statusline inspect --json     # Structured JSON output (schema_version=1, redacted)
+faiz-statusline board --no-color   # Plain text output for logs or pipes
+```
+
+![Faiz StatusLine — Full Telemetry Board in Subscription mode and GCP ADC mode](docs/assets/board_overview.png)
+
+---
+
+## 3. Backend Customization (`faiz-statusline config`)
+
+Interactive TTY runs print a 3-tier readable configuration card (and a live `138c` + `76c` preview after any mutation); piped output or `--json` returns normalized JSON.
+
+![Faiz StatusLine — Config card with live dual-width preview and 4 dark themes at 76c](docs/assets/custom_themes.png)
+
+| Flag | Values / Default | Purpose |
+| :--- | :--- | :--- |
+| `--preset` | `pills` \| `stream` | Switch built-in scheme preset (`pill_flat`+blank vs borderless `stream`) |
+| `--theme` | `google` (`gm3`), `google_core`, `google_tonal`, `google_quiet`, `nord`, `tokyo_night`, `catppuccin`, `ansi` | 8 themes (4 Google Dark + 3 classic + ANSI16 fallback) |
+| `--style` | `pill_flat`, `pill_round`, `stream`, `clean`, `outline`, `capsule`, `ghost`, `powerline`, `pill`, `minimal` | 10 capsule geometries (`--narrow-style` overrides narrow panes) |
+| `--icons` | `unicode` (default) \| `nerd` \| `ascii` | 3-tier packs (`unicode` uses `eaw=N` 1-cell glyphs for zero CJK drift) |
+| `--enable` / `--disable` | `context,cache,speed,quota,sessions` | Toggle individual telemetry capsules on or off |
+| `--capsule-color` | `KEY=auto\|blue\|green\|yellow\|red\|slate\|muted` (repeatable) | Override surface tone for `context,cache,speed,gemini,claude,gcp,sessions,agent` |
+| `--clear-colors` | flag | Reset all `--capsule-color` overrides back to `auto` |
+| `--color-mode` / `--row-colors` | `semantic` \| `row` · CSV of `blue,green,yellow,red,slate,muted` | Semantic state tinting vs uniform per-row palette |
+| `--compaction-limit` | integer tokens (`0` = auto) | Override inferred effective auto-compact context ceiling |
+| `--line-gap` | `blank` \| `none` \| `rule` | Spacing between Row 1 and Row 2 on split panes |
+| `--mobile-rows` | `2` \| `3` | Row budget on ultra-narrow mobile terminals (`<46c`) |
+| `--lang` | `en` \| `zh` | Switch statusline, config card, and board labels (English / 简体中文) |
+| `--json` / `--reset` | flags | Emit raw normalized JSON (`--show` forces card) / restore all defaults |
+
+---
+
+## 4. Silent-When-Healthy Threshold Quick-Reference
+
+Every module stays calm and compact when healthy, surfacing countdowns or warning badges only when action is needed:
+
+| Module | Healthy (Silent) | Warning (Amber) | Alert (Red) |
+| :--- | :--- | :--- | :--- |
+| **Effective Context** | `<75%` of auto-compact ceiling (`67%`) | `≥75%` or `>200k` tokens (`!200k`) | `≥90%`, or `≥75%` with `>200k` |
+| **Prompt Cache** | Hit `≥50%` & age `<3m` (`99.2%`) | Age `3–4m` (`TTL` countdown) or hit `<50%` (`low!`) | Age `≥4m` (`cold!`) |
+| **Dual-Pool Quota** | `5h ≥40%` (untouched inactive `100%` folds to `Full`) | `5h <40%` or burn pace `>1.05×` (`↑~ETA!`) | `5h <20%` (`(↻reset)`) or `min <15%` |
+| **GCP ADC 60s Rate** | `AGY_ADC_AUTH=1`: `<1M` TPM & `<12` RPM (`ADC:OK`) | `≥1M` TPM or `≥12` RPM (`FAIZ_GCP_*_WARN`) | `≥2M` TPM, `≥20` RPM (`*_ALERT`), or `!ADC` |
+| **`alerts.d/*.json`** | `0` lines when empty or expired | `[WARN]` strip (max 1 in bar, 3 in `board`) | `[ALERT]` or stale `_watchdog.json` (`priority=0`) |
+
+---
+
+## 5. Quick Start & Development
 
 ### One-Line Installer (macOS & Linux)
 
@@ -56,21 +98,11 @@ cd faiz-statusline
 
 faiz-statusline doctor
 faiz-statusline render --demo --width 38,50,76,138
-faiz-statusline config --preset stream   # Borderless Telemetry Stream
-faiz-statusline config --preset pills    # Split-Rail Micro-Pills + blank line gap
+faiz-statusline board -r
+faiz-statusline config --preset pills   # or: --preset stream
 ```
 
-### Customization Examples
-
-```bash
-faiz-statusline config --style pill_round        # Powerline rounded pills (Nerd Font)
-faiz-statusline config --icons nerd              # Nerd Font v3 glyphs
-faiz-statusline config --theme google_core       # google | google_core | google_tonal | google_quiet | ansi
-faiz-statusline config --line-gap blank          # blank | none | rule
-faiz-statusline config --mobile-rows 3           # 2 | 3 rows on <46c mobile terminals
-```
-
-## Development & Tests
+### Development & Tests
 
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests -v
