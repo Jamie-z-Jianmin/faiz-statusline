@@ -112,6 +112,11 @@ def _format_dual_width_preview(cfg: dict, *, color: bool) -> str:
 
 
 def _run_config(args: argparse.Namespace) -> int:
+    if getattr(args, "interactive", False):
+        from .config_ui import run_setup_ui
+
+        return run_setup_ui()
+
     deprecated_used: list[str] = []
     if args.indicator is not None:
         deprecated_used.append("--indicator")
@@ -246,6 +251,7 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument("--mobile-rows", choices=VALID_MOBILE_ROWS, help="Override mobile row mode for --demo")
 
     cp = sub.add_parser("config", help="View or update statusline_config.json")
+    cp.add_argument("-i", "--interactive", action="store_true", help="Launch interactive zero-dep configurator")
     cp.add_argument("--show", action="store_true", help="Force readable 3-tier config card output")
     cp.add_argument("--json", action="store_true", help="Output raw normalized JSON config")
     cp.add_argument("--reset", action="store_true", help="Reset all settings to defaults")
@@ -272,6 +278,8 @@ def build_parser() -> argparse.ArgumentParser:
     cp.add_argument("--enable")
     cp.add_argument("--disable")
     cp.add_argument("--capsule-color", action="append")
+
+    sub.add_parser("setup", help="Launch interactive zero-dep configurator with live preview")
 
     dp = sub.add_parser("doctor", help="Run pure StatusLine health checks")
     dp.add_argument("--markdown", action="store_true")
@@ -306,6 +314,10 @@ def main(argv: Optional[list[str]] = None) -> int:
                     os.rmdir(args.unlock_dir)
                 except OSError:
                     pass
+    if args.subcmd == "setup":
+        from .config_ui import run_setup_ui
+
+        return run_setup_ui()
     if args.subcmd == "config":
         return _run_config(args)
     if args.subcmd == "doctor":

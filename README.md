@@ -43,14 +43,21 @@ faiz-statusline board --no-color   # Plain text output for logs or pipes
 
 ---
 
-## 3. Backend Customization (`faiz-statusline config`)
+## 3. Backend Customization (`faiz-statusline setup` & `config`)
 
-Interactive TTY runs print a 3-tier readable configuration card (and a live `138c` + `76c` preview after any mutation); piped output or `--json` returns normalized JSON.
+Launch the **zero-dependency interactive configurator** with live dual-width (`138c` + `76c`) preview and instant `en`/`zh` switching:
+
+```bash
+faiz-statusline setup       # Interactive TUI configurator (alias: faiz-statusline config -i)
+```
+
+For scripted or one-shot updates, `faiz-statusline config` prints a 3-tier readable configuration card in TTYs (plus a live dual-width preview after any mutation) or normalized JSON when piped / with `--json`:
 
 ![Faiz StatusLine — Config card with live dual-width preview and 4 dark themes at 76c](docs/assets/custom_themes.png)
 
 | Flag | Values / Default | Purpose |
 | :--- | :--- | :--- |
+| `-i` / `--interactive` | flag (or `faiz-statusline setup`) | Launch zero-dep interactive configurator with live dual-width preview |
 | `--preset` | `pills` \| `stream` | Switch built-in scheme preset (`pill_flat`+blank vs borderless `stream`) |
 | `--theme` | `google` (`gm3`), `google_core`, `google_tonal`, `google_quiet`, `nord`, `tokyo_night`, `catppuccin`, `ansi` | 8 themes (4 Google Dark + 3 classic + ANSI16 fallback) |
 | `--style` | `pill_flat`, `pill_round`, `stream`, `clean`, `outline`, `capsule`, `ghost`, `powerline`, `pill`, `minimal` | 10 capsule geometries (`--narrow-style` overrides narrow panes) |
@@ -97,6 +104,7 @@ cd faiz-statusline
 ./install.sh --wire-settings
 
 faiz-statusline doctor
+faiz-statusline setup                   # Interactive configurator (or: config -i)
 faiz-statusline render --demo --width 38,50,76,138
 faiz-statusline board -r
 faiz-statusline config --preset pills   # or: --preset stream

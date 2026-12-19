@@ -43,14 +43,21 @@ faiz-statusline board --no-color   # 关闭 ANSI 配色，便于日志采集与�
 
 ---
 
-## 3. 后台定制与主题切换（`faiz-statusline config`）
+## 3. 后台定制与交互配置（`faiz-statusline setup` / `config`）
 
-在交互式终端中默认展示三层可读配置卡（任意修改后自动附带 `138c` 宽屏与 `76c` 分屏实时预览）；管道输出或 `--json` 时返回标准 JSON。
+直接运行**零依赖交互式配置中心**，支持单键实时切换主题/外观/模块/胶囊配色/中英文，并同步渲染桌面宽屏（`138c`）与分屏（`76c`）实时预览：
+
+```bash
+faiz-statusline setup       # 启动零依赖交互配置中心（等价：faiz-statusline config -i）
+```
+
+如需命令行单次修改或脚本化调用，`faiz-statusline config` 在交互式终端中展示三层可读配置卡（任意修改后自动附带 `138c` + `76c` 实时预览）；管道输出或 `--json` 时返回标准 JSON：
 
 ![Faiz StatusLine — 配置卡、双宽实时预览与 4 套深色主题 76c 对比](docs/assets/custom_themes.png)
 
 | 参数 | 取值 / 默认值 | 说明 |
 | :--- | :--- | :--- |
+| `-i` / `--interactive` | 开关（或 `faiz-statusline setup`） | 启动零依赖交互配置中心，单键切换并实时双宽预览 |
 | `--preset` | `pills` \| `stream` | 一键切换内置方案（`pill_flat`+空行 / 无边框 `stream`） |
 | `--theme` | `google` (`gm3`), `google_core`, `google_tonal`, `google_quiet`, `nord`, `tokyo_night`, `catppuccin`, `ansi` | 8 套主题（4 套 Google 官方深色 + 3 套经典 + ANSI16） |
 | `--style` | `pill_flat`, `pill_round`, `stream`, `clean`, `outline`, `capsule`, `ghost`, `powerline`, `pill`, `minimal` | 10 种胶囊样式（支持 `--narrow-style` 单独指定窄屏样式） |
@@ -97,6 +104,7 @@ cd faiz-statusline
 ./install.sh --wire-settings
 
 faiz-statusline doctor
+faiz-statusline setup                   # 交互式配置中心（等价：config -i）
 faiz-statusline render --demo --width 38,50,76,138
 faiz-statusline board -r
 faiz-statusline config --preset pills   # 或切换：--preset stream

@@ -32,7 +32,7 @@ class TestRenderAndFirewall(unittest.TestCase):
             "out = render_statusline({'terminal_width': 120, 'context_window': {'used_percentage': 22.0}}, "
             "cfg={}, usage={}, alerts=[], env={'FAIZ_STATUSLINE_NO_BG': '1', 'COLORTERM': 'truecolor'}, now_ts=1797650000); "
             "assert out.strip(); "
-            "banned = {'dataclasses', 'typing', 'pathlib', 'datetime', 'sqlite3', 'subprocess', 'urllib', 'argparse', 'faiz_statusline.board'}; "
+            "banned = {'dataclasses', 'typing', 'pathlib', 'datetime', 'sqlite3', 'subprocess', 'urllib', 'argparse', 'faiz_statusline.board', 'faiz_statusline.config_ui'}; "
             "leaked = sorted(banned & set(sys.modules)); "
             "assert not leaked, f'Banned modules imported on hot path: {leaked}'"
         )

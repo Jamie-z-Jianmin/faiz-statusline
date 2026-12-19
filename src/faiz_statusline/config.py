@@ -584,4 +584,12 @@ def format_config_card(
         rst=rst,
     ))
 
+    if lang == "zh":
+        tip_prefix = "提示: "
+        tip_body = f"faiz-statusline setup (交互配置){g_sep}--lang en{g_sep}--preset pills|stream"
+    else:
+        tip_prefix = "Tip: "
+        tip_body = f"faiz-statusline setup (interactive){g_sep}--lang zh{g_sep}--preset pills|stream"
+    lines.append(_render_card_line([(tip_prefix, pal["accent"]), (tip_body, pal["dim"])], w, rst=rst))
+
     return "\n".join(lines) + "\n"
