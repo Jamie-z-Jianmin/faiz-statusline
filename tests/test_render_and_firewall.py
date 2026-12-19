@@ -198,10 +198,25 @@ class TestRenderAndFirewall(unittest.TestCase):
             }
             env = {"FAIZ_STATUSLINE_NO_BG": "1", "COLORTERM": "truecolor"}
 
-            # Scheme 1A (pills + blank line gap) at 76c with BOTH Gemini & Claude non-100%
+            # Scheme 1A (pills + blank line gap): 1 line at 138c, 3 lines (with blank gap) at 76c & 50c, 2 lines at 38c
+            cfg_pills = {"theme": "google", "style": "pill_flat", "line_gap": "blank", "icons": "unicode"}
+            out138_1a = render_statusline(
+                dict(base, terminal_width=138),
+                cfg=cfg_pills,
+                usage={"tokens_1h": 845_000},
+                alerts=[],
+                env=env,
+                now_ts=now,
+            ).splitlines()
+            self.assertEqual(len(out138_1a), 1, f"pills at 138c must render 1 line: {out138_1a!r}")
+            plain138_1a = strip_ansi(out138_1a[0])
+            self.assertLessEqual(cm.disp_width(plain138_1a), 137)
+            for expected in ("Context 56%", "!200k", "Cache 99.2%", "Gemini 5h 92.52% ∙ W 27.68%", "Claude 5h 84.2% ∙ W 76.5%", "Speed 57 tok/s", "Session 771.2K"):
+                self.assertIn(expected, plain138_1a, f"Missing {expected!r} in pills@138c: {plain138_1a!r}")
+
             out76_1a = render_statusline(
                 dict(base, terminal_width=76),
-                cfg={"theme": "google", "style": "pill_flat", "line_gap": "blank", "icons": "unicode"},
+                cfg=cfg_pills,
                 usage={"tokens_1h": 845_000},
                 alerts=[],
                 env=env,
@@ -209,11 +224,38 @@ class TestRenderAndFirewall(unittest.TestCase):
             ).splitlines()
             self.assertEqual(len(out76_1a), 3)
             self.assertEqual(out76_1a[1], "")
+            for line in out76_1a:
+                self.assertLessEqual(cm.disp_width(strip_ansi(line)), 75)
             plain76 = strip_ansi("\n".join(out76_1a))
             for expected in ("Context 56%", "!200k", "⧉", "Cache 99.2%", "Speed 57 tok/s", "Gemini 92.5%∙27.7%", "Claude 84.2%∙76.5%", "771.2K"):
                 self.assertIn(expected, plain76, f"Missing {expected!r} at 76c: {plain76!r}")
             for absent in ("288K/512K", "5h", "↻", "4m42", " out", "1h:"):
                 self.assertNotIn(absent, plain76, f"Unexpected {absent!r} at 76c: {plain76!r}")
+
+            out50_1a = render_statusline(
+                dict(base, terminal_width=50),
+                cfg=cfg_pills,
+                usage={"tokens_1h": 845_000},
+                alerts=[],
+                env=env,
+                now_ts=now,
+            ).splitlines()
+            self.assertEqual(len(out50_1a), 3)
+            self.assertEqual(out50_1a[1], "")
+            for line in out50_1a:
+                self.assertLessEqual(cm.disp_width(strip_ansi(line)), 49)
+
+            out38_1a = render_statusline(
+                dict(base, terminal_width=38),
+                cfg=cfg_pills,
+                usage={"tokens_1h": 845_000},
+                alerts=[],
+                env=env,
+                now_ts=now,
+            ).splitlines()
+            self.assertEqual(len(out38_1a), 2, f"pills at 38c must auto-collapse blank gap to 2 lines: {out38_1a!r}")
+            for line in out38_1a:
+                self.assertLessEqual(cm.disp_width(strip_ansi(line)), 37)
 
             # Cooling cache (200s age -> 1m40s left) & low 5h quota (<20%) MUST surface TTL & reset countdown
             low_p = dict(base, terminal_width=138)

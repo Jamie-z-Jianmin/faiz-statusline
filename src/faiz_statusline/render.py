@@ -1392,6 +1392,7 @@ def render_statusline(
         render_style = eff_style
 
     is_stream_style = render_style in ("stream", "clean")
+    is_pill_style = render_style in ("pill_flat", "pill_round", "capsule", "powerline", "pill")
     # Align cleanly with agy native header ('? for shortcuts ... high' spans cols 1..term_cols-2):
     # - Borderless stream/clean: 1-space left inset + inner width (term_cols - 2) -> lands exactly on col 1..term_cols-2
     # - Pill styles: pill's own 1-space bg padding sits at col 0 (icon at col 1), right pill edge at term_cols-2 (width = term_cols - 1)
@@ -1411,8 +1412,8 @@ def render_statusline(
         return [caps[i] for i in ids if i in caps]
 
     row_specs: list[tuple[list[dict], list[dict]]] = []
-    if is_stream_style and eff_cols >= 112:
-        # Scheme 2 wide desktop: crisp single-line Telemetry Stream
+    if (is_stream_style and eff_cols >= 112) or (is_pill_style and eff_cols >= 126):
+        # Wide desktop: crisp single-line Split-Rail (stream >=112c, pills >=126c)
         left_all = _pick("context", "cache", *(["gcp", "gcp_burn"] if is_gcp_mode else ["gemini", "claude"]))
         if "orch" in caps:
             left_all.append(caps["orch"])

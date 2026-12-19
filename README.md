@@ -16,9 +16,9 @@
 ![Faiz StatusLine — Borderless Telemetry Stream preset across 138c, 76c, 50c, and 38c widths](docs/assets/scheme_stream.png)
 
 ### Preset 2: `pills` — Split-Rail Micro-Pills (Google Material 3 Dark)
-> `faiz-statusline config --preset pills` · Content-hugging Google GM3 tonal micro-pills with blank-line breathing gap, silent-when-healthy alerts, and isolated GCP ADC telemetry.
+> `faiz-statusline config --preset pills` · 1 line on desktop (`≥126c`), 2 rows with blank breathing gap on splits (`46–125c`), compact 2 rows on mobile (`<46c`).
 
-![Faiz StatusLine — Split-Rail Micro-Pills preset across desktop, high-pressure alert, GCP ADC, and mobile widths](docs/assets/scheme_pills.png)
+![Faiz StatusLine — Split-Rail Micro-Pills preset across 138c, 76c, 50c, and 38c widths](docs/assets/scheme_pills.png)
 
 ---
 
