@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "faiz-statusline"
+version = "0.6.0"
+description = "Sub-60ms zero-dependency TrueColor Geometry-First StatusLine for Antigravity CLI (agy)"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.12"
+keywords = ["antigravity", "agy", "cli", "statusline", "quota", "telemetry"]
+dependencies = []
+
+[project.scripts]
+faiz-statusline = "faiz_statusline.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/Jamie-z-Jianmin/faiz-statusline"
+Repository = "https://github.com/Jamie-z-Jianmin/faiz-statusline"
+Issues = "https://github.com/Jamie-z-Jianmin/faiz-statusline/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]

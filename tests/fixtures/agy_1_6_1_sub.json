@@ -1,0 +1,41 @@
+{
+  "model": {
+    "id": "Gemini 4 Neon (High)",
+    "display_name": "Gemini 4 Neon (High)",
+    "effort": "high"
+  },
+  "version": "1.6.1",
+  "agent_state": "idle",
+  "context_window": {
+    "total_input_tokens": 179200,
+    "total_output_tokens": 8200,
+    "context_window_size": 1048576,
+    "used_percentage": 35.0,
+    "current_usage": {
+      "input_tokens": 18000,
+      "output_tokens": 900,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 150000
+    }
+  },
+  "exceeds_200k_tokens": false,
+  "quota": {
+    "gemini-5h": {
+      "remaining_fraction": 0.82,
+      "reset_in_seconds": 10800
+    },
+    "gemini-weekly": {
+      "remaining_fraction": 0.68,
+      "reset_in_seconds": 259200
+    },
+    "3p-5h": {
+      "remaining_fraction": 0.96,
+      "reset_in_seconds": 14400
+    },
+    "3p-weekly": {
+      "remaining_fraction": 0.91,
+      "reset_in_seconds": 432000
+    }
+  },
+  "terminal_width": 140
+}

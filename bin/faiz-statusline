@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""Portable source entrypoint for faiz-statusline (zero-arg fast-path split).
+
+Sunset When: Antigravity CLI (`agy`) natively ships full statusLine matrix rendering.
+Note: `install.sh` generates the local `-S` fast-path wrapper at `~/.local/bin/faiz-statusline`
+pointing to the managed symlink `~/.local/share/faiz-statusline/python3`.
+"""
+
+import os
+import sys
+
+_SELF = os.path.realpath(__file__)
+_SRC = os.path.join(os.path.dirname(os.path.dirname(_SELF)), "src")
+if _SRC not in sys.path:
+    sys.path.insert(0, _SRC)
+
+if len(sys.argv) == 1:
+    from faiz_statusline.render import run_stdin_statusline
+
+    run_stdin_statusline(entry_bin=_SELF)
+else:
+    from faiz_statusline.__main__ import main
+
+    sys.exit(main())
