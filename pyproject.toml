@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "faiz-statusline"
-version = "0.7.0"
+version = "0.7.1"
 description = "Sub-60ms zero-dependency TrueColor Split-Rail Micro-Pills StatusLine for Antigravity CLI (agy)"
 readme = "README.md"
 license = {text = "MIT"}

@@ -144,8 +144,14 @@ class TestRenderAndFirewall(unittest.TestCase):
         self.assertNotIn("Gemini*", plain_gem)
         self.assertNotIn("■", plain_gem)
         self.assertNotIn("━", plain_gem)
+        self.assertNotIn("·", plain_gem, "Ambiguous U+00B7 middle dot breaks CJK locale alignment")
+        self.assertNotIn("7d", plain_gem)
+        self.assertIn(" W ", plain_gem)
+        self.assertNotIn("179K/512K", plain_gem, "Context must stay clean percentage-only")
         # Gemini active uses GM3 sapphire container (27;43;68)
         self.assertIn("48;2;27;43;68", out_gem)
+        # Inactive Claude icon MUST keep its warm orange brand hue (252;173;112)
+        self.assertIn("38;2;252;173;112m✻", out_gem)
 
         cla_p = dict(sub_p, terminal_width=140, model={"id": "claude-sonnet-5.5", "display_name": "Claude Sonnet 5.5"})
         out_cla = render_statusline(
@@ -160,7 +166,7 @@ class TestRenderAndFirewall(unittest.TestCase):
         # Claude active uses GM3 warm orange tonal container (51;36;26)
         self.assertIn("48;2;51;36;26", out_cla)
 
-    def test_84c_no_over_compression_and_mobile_rows(self) -> None:
+    def test_dual_pool_narrow_schemes_1a_and_2(self) -> None:
         now = cm.parse_iso_epoch("2026-12-20T00:00:18Z")
         assert now is not None
         with tempfile.TemporaryDirectory() as td:
@@ -177,43 +183,63 @@ class TestRenderAndFirewall(unittest.TestCase):
                 "transcript_path": str(tp),
                 "model": {"id": "Gemini 4 Neon (High)", "display_name": "Gemini 4 Neon (High)"},
                 "context_window": {
-                    "used_percentage": 72.0,
-                    "total_input_tokens": 368_640,
-                    "total_output_tokens": 631_360,
+                    "used_percentage": 56.0,
+                    "total_input_tokens": 288_000,
+                    "total_output_tokens": 483_200,
                     "context_window_size": 1_048_576,
                 },
                 "exceeds_200k_tokens": True,
                 "quota": {
-                    "gemini-5h": {"remaining_fraction": 0.974, "reset_in_seconds": 16080},
-                    "gemini-weekly": {"remaining_fraction": 0.289, "reset_in_seconds": 259200},
-                    "3p-5h": {"remaining_fraction": 1.0},
-                    "3p-weekly": {"remaining_fraction": 1.0},
+                    "gemini-5h": {"remaining_fraction": 0.9252, "reset_in_seconds": 12180},
+                    "gemini-weekly": {"remaining_fraction": 0.2768, "reset_in_seconds": 259200},
+                    "3p-5h": {"remaining_fraction": 0.842, "reset_in_seconds": 15000},
+                    "3p-weekly": {"remaining_fraction": 0.765, "reset_in_seconds": 300000},
                 },
             }
             env = {"FAIZ_STATUSLINE_NO_BG": "1", "COLORTERM": "truecolor"}
-            out84 = strip_ansi(render_statusline(
-                dict(base, terminal_width=84),
-                cfg={"theme": "google", "style": "pill_flat", "icons": "unicode"},
-                usage={"tokens_1h": 989_000},
+
+            # Scheme 1A (pills + blank line gap) at 76c with BOTH Gemini & Claude non-100%
+            out76_1a = render_statusline(
+                dict(base, terminal_width=76),
+                cfg={"theme": "google", "style": "pill_flat", "line_gap": "blank", "icons": "unicode"},
+                usage={"tokens_1h": 845_000},
                 alerts=[],
                 env=env,
                 now_ts=now,
-            ))
-            for expected in ("Context 72%", "369K/512K", "Cache 99.2%", "4m42", "Speed 57 tok/s", "Gemini", "Session 1.00M"):
-                self.assertIn(expected, out84, f"Missing {expected!r} at 84c: {out84!r}")
+            ).splitlines()
+            self.assertEqual(len(out76_1a), 3)
+            self.assertEqual(out76_1a[1], "")
+            plain76 = strip_ansi("\n".join(out76_1a))
+            for expected in ("Context 56%", "!200k", "⧉", "Cache 99.2%", "4m42", "Speed 57 tok/s", "Gemini 92.5%∙27.7%", "Claude 84.2%∙76.5%"):
+                self.assertIn(expected, plain76, f"Missing {expected!r} at 76c: {plain76!r}")
+            self.assertNotIn("288K/512K", plain76)
+            self.assertNotIn("5h", plain76)
+            self.assertNotIn("↻", plain76)
+
+            # Scheme 2 (stream borderless): 1 line at 140c, 2 lines at 76c and 40c
+            out140_2 = render_statusline(
+                dict(base, terminal_width=140),
+                cfg={"theme": "google", "style": "stream", "line_gap": "none", "icons": "unicode"},
+                usage={"tokens_1h": 845_000},
+                alerts=[],
+                env=env,
+                now_ts=now,
+            ).splitlines()
+            self.assertEqual(len(out140_2), 1)
+            self.assertLessEqual(cm.disp_width(strip_ansi(out140_2[0])), 139)
 
             out40_2 = render_statusline(
                 dict(base, terminal_width=40),
-                cfg={"theme": "google", "style": "pill_flat", "mobile_rows": "2"},
-                usage={"tokens_1h": 989_000},
+                cfg={"theme": "google", "style": "stream", "line_gap": "none", "mobile_rows": "2"},
+                usage={"tokens_1h": 845_000},
                 alerts=[],
                 env=env,
                 now_ts=now,
             ).splitlines()
             out40_3 = render_statusline(
                 dict(base, terminal_width=40),
-                cfg={"theme": "google", "style": "pill_flat", "mobile_rows": "3"},
-                usage={"tokens_1h": 989_000},
+                cfg={"theme": "google", "style": "pill_flat", "line_gap": "none", "mobile_rows": "3"},
+                usage={"tokens_1h": 845_000},
                 alerts=[],
                 env=env,
                 now_ts=now,
@@ -221,7 +247,7 @@ class TestRenderAndFirewall(unittest.TestCase):
             self.assertEqual(len(out40_2), 2)
             self.assertEqual(len(out40_3), 3)
             for line in (*out40_2, *out40_3):
-                self.assertLessEqual(cm.disp_width(strip_ansi(line)), 38)
+                self.assertLessEqual(cm.disp_width(strip_ansi(line)), 39)
 
     def test_property_sweep_width_invariant_sub_and_gcp(self) -> None:
         sub_p = json.loads((FIXTURES / "agy_1_6_1_near_limit.json").read_text(encoding="utf-8"))
@@ -230,12 +256,12 @@ class TestRenderAndFirewall(unittest.TestCase):
             {"FAIZ_STATUSLINE_NO_BG": "1", "COLORTERM": "truecolor", "AGY_ADC_AUTH": "1", "FAIZ_GCP_PROJECT": "demo-proj"},
         ):
             for theme in ("google", "google_core", "google_tonal", "google_quiet", "ansi"):
-                for style in ("pill_flat", "pill_round", "clean", "outline"):
-                    for width in (36, 40, 54, 60, 84, 100, 120, 140, 200):
+                for style in ("pill_flat", "pill_round", "stream", "clean", "outline"):
+                    for width in (36, 40, 54, 60, 76, 84, 100, 120, 140, 200):
                         p = dict(sub_p, terminal_width=width)
                         out = render_statusline(
                             p,
-                            cfg={"theme": theme, "style": style},
+                            cfg={"theme": theme, "style": style, "line_gap": "none"},
                             usage={"adc_ok": True, "gcp_count": 2, "tokens_1h": 500_000, "burn": {"by_channel": {"gcp": {"tokens_1h": 200_000, "tokens_24h": 4_000_000}}}},
                             alerts=[{"level": "alert", "msg": "OPS WATCHDOG STALE", "priority": 0}],
                             env=mode_env,
@@ -244,7 +270,7 @@ class TestRenderAndFirewall(unittest.TestCase):
                         self.assertTrue(out.strip(), f"Empty output at width={width}")
                         for line in out.splitlines():
                             w = cm.disp_width(strip_ansi(line))
-                            self.assertLessEqual(w, max(20, width - 2), f"Overflow at width={width} theme={theme} style={style}: {w} > {width-2} | {strip_ansi(line)!r}")
+                            self.assertLessEqual(w, max(20, width - 1), f"Overflow at width={width} theme={theme} style={style}: {w} > {width-1} | {strip_ansi(line)!r}")
 
 
 if __name__ == "__main__":

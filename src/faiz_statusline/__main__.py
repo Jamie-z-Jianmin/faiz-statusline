@@ -16,13 +16,16 @@ from .config import (
     CAPSULE_COLOR_KEYS,
     DEFAULT_CONFIG,
     MODULE_KEYS,
+    PRESET_OVERRIDES,
     VALID_CAPSULE_COLOR_TOKENS,
     VALID_COLOR_MODES,
     VALID_ICONS,
     VALID_INDICATORS,
     VALID_LANGUAGES,
+    VALID_LINE_GAPS,
     VALID_MOBILE_ROWS,
     VALID_NARROW_STYLES,
+    VALID_PRESETS,
     VALID_QUOTA_PRECISIONS,
     VALID_ROW_COLOR_TOKENS,
     VALID_SECONDARY_METRICS,
@@ -80,7 +83,7 @@ def _run_config(args: argparse.Namespace) -> int:
     else:
         cfg = load_config()
     if args.show and not any([
-        args.lang, args.style, args.narrow_style, args.icons, args.mobile_rows,
+        args.preset, args.lang, args.style, args.narrow_style, args.icons, args.mobile_rows,
         args.indicator, args.secondary, args.theme, args.color_mode,
         args.quota_precision, args.row_colors, args.top_gap, args.line_gap,
         args.auto_wrap, args.max_width is not None, args.compaction_limit is not None,
@@ -88,6 +91,9 @@ def _run_config(args: argparse.Namespace) -> int:
     ]):
         print(json.dumps(cfg, ensure_ascii=False, indent=2))
         return 0
+
+    if args.preset and args.preset in PRESET_OVERRIDES:
+        cfg.update(PRESET_OVERRIDES[args.preset])
 
     for attr, key in (
         ("lang", "language"), ("style", "style"), ("narrow_style", "narrow_style"),
@@ -98,10 +104,12 @@ def _run_config(args: argparse.Namespace) -> int:
         val = getattr(args, attr, None)
         if val is not None:
             cfg[key] = val
-    for attr in ("top_gap", "line_gap", "auto_wrap"):
+    for attr in ("top_gap", "auto_wrap"):
         val = getattr(args, attr, None)
         if val is not None:
             cfg[attr] = val == "on"
+    if args.line_gap is not None:
+        cfg["line_gap"] = "blank" if args.line_gap == "on" else ("none" if args.line_gap == "off" else args.line_gap)
     if args.max_width is not None:
         cfg["max_width"] = max(0, int(args.max_width))
     if args.compaction_limit is not None:
@@ -148,6 +156,7 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument("--demo", action="store_true", help="Render built-in sample payloads")
     rp.add_argument("--width", default="40,54,84,140", help="Comma-separated widths for --demo (e.g. 40,54,84,140)")
     rp.add_argument("--scenario", choices=("normal", "near-limit", "gcp"), default="normal")
+    rp.add_argument("--preset", choices=VALID_PRESETS, help="Override preset (pills|stream) for --demo")
     rp.add_argument("--theme", choices=VALID_THEMES, help="Override theme for --demo")
     rp.add_argument("--style", choices=VALID_STYLES, help="Override style for --demo")
     rp.add_argument("--icons", choices=VALID_ICONS, help="Override icon pack for --demo")
@@ -156,6 +165,7 @@ def build_parser() -> argparse.ArgumentParser:
     cp = sub.add_parser("config", help="View or update statusline_config.json")
     cp.add_argument("--show", action="store_true")
     cp.add_argument("--reset", action="store_true")
+    cp.add_argument("--preset", choices=VALID_PRESETS, help="Apply built-in scheme preset (pills=1A, stream=2)")
     cp.add_argument("--lang", choices=VALID_LANGUAGES)
     cp.add_argument("--style", choices=VALID_STYLES)
     cp.add_argument("--narrow-style", choices=VALID_NARROW_STYLES)
@@ -168,7 +178,7 @@ def build_parser() -> argparse.ArgumentParser:
     cp.add_argument("--quota-precision", choices=VALID_QUOTA_PRECISIONS)
     cp.add_argument("--row-colors")
     cp.add_argument("--top-gap", choices=("on", "off"))
-    cp.add_argument("--line-gap", choices=("on", "off"))
+    cp.add_argument("--line-gap", choices=(*VALID_LINE_GAPS, "on", "off"))
     cp.add_argument("--auto-wrap", choices=("on", "off"))
     cp.add_argument("--max-width", type=int)
     cp.add_argument("--compaction-limit", type=int)
@@ -210,6 +220,8 @@ def main(argv: Optional[list[str]] = None) -> int:
             run_stdin_statusline()
             return 0
         cfg = load_config()
+        if args.preset and args.preset in PRESET_OVERRIDES:
+            cfg.update(PRESET_OVERRIDES[args.preset])
         if args.theme:
             cfg["theme"] = args.theme
         if args.style:

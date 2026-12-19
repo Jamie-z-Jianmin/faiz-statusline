@@ -27,7 +27,7 @@ ALERTS_MAX_BYTES = 4096
 ICON_PACKS = {
     "unicode": {
         "context": "◫",
-        "cache": "↯",
+        "cache": "⧉",
         "speed": "»",
         "gemini": "✦",
         "claude": "✻",
@@ -681,7 +681,7 @@ def _maybe_trigger_bg_refresh(
 
 
 def _cap_chrome(style: str) -> int:
-    if style in ("minimal", "clean"):
+    if style in ("minimal", "clean", "stream"):
         return 0
     if style in ("pill_flat", "pill_round", "ghost"):
         return 2
@@ -743,6 +743,7 @@ def _build_tiered_capsules(
     env: dict[str, str],
     *,
     now_ts: int,
+    eff_cols: int,
     is_gcp_mode: bool,
     cache_dir: str,
     t_path: str,
@@ -801,7 +802,7 @@ def _build_tiered_capsules(
             "trim_key": trim_key or cap_id,
         }
 
-    # 1. Context (Zero progress bar; clean numeric + effective auto-compact ceiling + !200k)
+    # 1. Context (Clean effective percentage + !200k only; no progress bar or redundant token ratio)
     if m_ctx:
         cp = ctx_info["pct"]
         if cp is not None:
@@ -809,29 +810,20 @@ def _build_tiered_capsules(
             ex200 = bool(ctx_info["exceeds_200k"])
             slot = "alert" if (cp_r >= 90 or (ex200 and cp_r >= 75)) else ("warn" if (cp_r >= 75 or ex200) else "ctx")
             val_role = "acc" if slot in ("warn", "alert") else "val"
-            used_tok = ctx_info.get("used_tokens")
-            eff_max = ctx_info.get("effective_max")
-            abs_full = f"{cm.fmt_tokens(used_tok)}/{cm.fmt_tokens(eff_max)}" if (used_tok is not None and eff_max) else (cm.fmt_tokens(used_tok) if used_tok is not None else "")
-            abs_short = cm.fmt_tokens(used_tok) if used_tok is not None else ""
             ex_tag = [(" !200k", "warn_acc")] if ex200 else []
             ex_bang = [("!", "warn_acc")] if ex200 else []
 
-            tiers: list[list[tuple[str, str]]] = []
-            if abs_full:
-                tiers.append([(L["context"], "lbl"), (f"{cp_r}%", val_role), (f" · {abs_full}", "dim"), *ex_tag])
-                tiers.append([(L["ctx"], "lbl"), (f"{cp_r}%", val_role), (f" {abs_full}", "dim"), *ex_tag])
-                tiers.append([(f"{cp_r}%", val_role), (f" {abs_short}", "dim"), *ex_tag])
-                tiers.append([(f"{cp_r}%", val_role), *ex_bang, (f" {abs_short}", "dim")])
-            else:
-                tiers.append([(L["context"], "lbl"), (f"{cp_r}%", val_role), *ex_tag])
-                tiers.append([(L["ctx"], "lbl"), (f"{cp_r}%", val_role), *ex_tag])
-                tiers.append([(f"{cp_r}%", val_role), *ex_tag])
-            tiers.append([(f"{cp_r}%", val_role), *ex_bang])
+            tiers: list[list[tuple[str, str]]] = [
+                [(L["context"], "lbl"), (f"{cp_r}%", val_role), *ex_tag],
+                [(L["ctx"], "lbl"), (f"{cp_r}%", val_role), *ex_tag],
+                [(f"{cp_r}%", val_role), *ex_tag],
+                [(f"{cp_r}%", val_role), *ex_bang],
+            ]
             _reg("context", IC["context"], tiers, slot, bold_val=True)
         else:
             _reg("context", IC["context"], [[("Faiz", "val")]], "ctx", bold_val=True)
 
-    # 2. Prompt Cache (Hit % + Hit Tokens + Real 5m TTL Countdown — zero hollow 'Live')
+    # 2. Prompt Cache (Hit % + Hit Tokens + Real 5m TTL Countdown — strictly eaw=N '∙' separator)
     if m_cache:
         if cache_hit is not None:
             if cache_age is not None and cache_age >= 240:
@@ -855,14 +847,14 @@ def _build_tiered_capsules(
             pct_0 = f"{int(round(cache_hit))}%"
 
             tiers = []
-            if hit_str and ttl_full:
-                tiers.append([(L["cache"], "lbl"), (pct_1, v_role), (f" · {hit_str} · ", "dim"), (ttl_full, ttl_role)])
+            if hit_str and ttl_full and eff_cols >= 100:
+                tiers.append([(L["cache"], "lbl"), (pct_1, v_role), (f" ∙ {hit_str} ∙ ", "dim"), (ttl_full, ttl_role)])
             if ttl_full:
-                tiers.append([(L["cache"], "lbl"), (pct_1, v_role), (" · ", "dim"), (ttl_short if c_slot == "ok" else ttl_full, ttl_role)])
+                tiers.append([(L["cache"], "lbl"), (pct_1, v_role), (" ∙ ", "dim"), (ttl_short if c_slot == "ok" else ttl_full, ttl_role)])
                 tiers.append([(pct_1, v_role), (" ", "dim"), (ttl_short, ttl_role)])
             else:
-                if hit_str:
-                    tiers.append([(L["cache"], "lbl"), (pct_1, v_role), (f" · {hit_str}", "dim")])
+                if hit_str and eff_cols >= 100:
+                    tiers.append([(L["cache"], "lbl"), (pct_1, v_role), (f" ∙ {hit_str}", "dim")])
                 tiers.append([(L["cache"], "lbl"), (pct_1, v_role)])
             tiers.append([(pct_1, v_role)])
             tiers.append([(pct_0, v_role)])
@@ -875,7 +867,7 @@ def _build_tiered_capsules(
         if live_tps is not None and live_tps > 0:
             s_slot = "alert" if live_tps < 10 else ("warn" if live_tps < 25 else "base")
             v_role = "acc" if s_slot in ("warn", "alert") else "val"
-            out_str = f" · {cm.fmt_tokens(last_out_tok)} {L['out']}" if last_out_tok else ""
+            out_str = f" ∙ {cm.fmt_tokens(last_out_tok)} {L['out']}" if (last_out_tok and eff_cols >= 100) else ""
             tiers = []
             if out_str:
                 tiers.append([(L["speed"], "lbl"), (f"{live_tps} tok/s", v_role), (out_str, "dim")])
@@ -919,24 +911,24 @@ def _build_tiered_capsules(
             if adc_ok is False:
                 g_slot = "alert"
                 tiers = [
-                    [("GCP ", "lbl"), ("!ADC", "acc"), (f" · {gcp_procs}p", "dim")],
+                    [("GCP ", "lbl"), ("!ADC", "acc"), (f" ∙ {gcp_procs}p", "dim")],
                     [("!ADC", "acc"), (f" {gcp_procs}p", "dim")],
                     [("!ADC", "acc")],
                 ]
             elif gcp_tpm >= tpm_a or gcp_rpm >= rpm_a:
                 g_slot = "alert"
-                rate = f"{cm.fmt_tokens(gcp_tpm)}·{gcp_rpm}r"
+                rate = f"{cm.fmt_tokens(gcp_tpm)}∙{gcp_rpm}r"
                 tiers = [
-                    [("GCP 60s ", "lbl"), (rate, "acc"), (f" · {gcp_procs}p", "dim")],
+                    [("GCP 60s ", "lbl"), (rate, "acc"), (f" ∙ {gcp_procs}p", "dim")],
                     [("GCP ", "lbl"), (rate, "acc"), (f" {gcp_procs}p", "dim")],
                     [(rate, "acc"), (f" {gcp_procs}p", "dim")],
                     [(rate, "acc")],
                 ]
             elif gcp_tpm >= tpm_w or gcp_rpm >= rpm_w:
                 g_slot = "warn"
-                rate = f"{cm.fmt_tokens(gcp_tpm)}·{gcp_rpm}r"
+                rate = f"{cm.fmt_tokens(gcp_tpm)}∙{gcp_rpm}r"
                 tiers = [
-                    [("GCP 60s ", "lbl"), (rate, "acc"), (f" · {gcp_procs}p", "dim")],
+                    [("GCP 60s ", "lbl"), (rate, "acc"), (f" ∙ {gcp_procs}p", "dim")],
                     [("GCP ", "lbl"), (rate, "acc"), (f" {gcp_procs}p", "dim")],
                     [(rate, "acc"), (f" {gcp_procs}p", "dim")],
                     [(rate, "acc")],
@@ -944,16 +936,16 @@ def _build_tiered_capsules(
             elif gcp_tpm == 0 and gcp_rpm == 0:
                 g_slot = "gcp"
                 tiers = [
-                    [("GCP 60s ", "lbl"), ("Idle", "val"), (f" · {gcp_procs}p", "dim")],
+                    [("GCP 60s ", "lbl"), ("Idle", "val"), (f" ∙ {gcp_procs}p", "dim")],
                     [("GCP ", "lbl"), ("Idle", "val"), (f" {gcp_procs}p", "dim")],
                     [("Idle", "val"), (f" {gcp_procs}p", "dim")],
                     [("Idle", "val")],
                 ]
             else:
                 g_slot = "gcp"
-                rate = f"{cm.fmt_tokens(gcp_tpm)}·{gcp_rpm}r"
+                rate = f"{cm.fmt_tokens(gcp_tpm)}∙{gcp_rpm}r"
                 tiers = [
-                    [("GCP 60s ", "lbl"), (rate, "val"), (f" · {gcp_procs}p", "dim")],
+                    [("GCP 60s ", "lbl"), (rate, "val"), (f" ∙ {gcp_procs}p", "dim")],
                     [("GCP ", "lbl"), (rate, "val"), (f" {gcp_procs}p", "dim")],
                     [(rate, "val"), (f" {gcp_procs}p", "dim")],
                     [(rate, "val")],
@@ -1061,48 +1053,54 @@ def _build_tiered_capsules(
                     return
 
                 p5_ex = f"{cm.fmt_quota_pct(p5, q_prec, False)}%" if p5 is not None else "--"
+                p5_1dp = f"{cm.fmt_quota_pct(p5, '1dp', False)}%" if p5 is not None else "--"
                 p5_int = f"{cm.fmt_quota_pct(p5, 'int', True)}%" if p5 is not None else "--"
                 pwk_ex = f"{cm.fmt_quota_pct(pwk, q_prec, False)}%" if pwk is not None else None
+                pwk_1dp = f"{cm.fmt_quota_pct(pwk, '1dp', False)}%" if pwk is not None else None
                 pwk_int = f"{cm.fmt_quota_pct(pwk, 'int', True)}%" if pwk is not None else None
 
+                wide_quota = eff_cols >= 100
                 tiers = []
                 if is_active:
-                    # T4: Gemini 5h 97.40%(↻4h28m) · 7d 28.90%
-                    t4 = [(f"{name}{act_mark} ", lbl_role), ("5h ", "dim"), (p5_ex, v_role), *rst_part, *eta_part]
-                    if pwk_ex is not None:
-                        t4 += [(" · 7d ", "dim"), (pwk_ex, v_role)]
-                    tiers.append(t4)
-                    # T3: Gemini 97.40%(↻4h28m) · 28.90%
-                    t3 = [(f"{name}{act_mark} ", lbl_role), (p5_ex, v_role), *rst_part, *eta_part]
-                    if pwk_ex is not None:
-                        t3 += [(" · ", "dim"), (pwk_ex, v_role)]
+                    if wide_quota:
+                        # Wide desktop (>=100c): full 5h, (↻reset), W
+                        t4 = [(f"{name}{act_mark} ", lbl_role), ("5h ", "dim"), (p5_ex, v_role), *rst_part, *eta_part]
+                        if pwk_ex is not None:
+                            t4 += [(" ∙ W ", "dim"), (pwk_ex, v_role)]
+                        tiers.append(t4)
+                    # Dual-pool friendly split tier (no 5h / (↻) / W so Gemini + Claude coexist cleanly)
+                    t3 = [(f"{name}{act_mark} ", lbl_role), (p5_1dp, v_role), *eta_part]
+                    if pwk_1dp is not None:
+                        t3 += [("∙", "dim"), (pwk_1dp, v_role)]
                     tiers.append(t3)
-                    # T2: 97%(↻4h28m)·29%
-                    t2 = ([(act_mark, lbl_role)] if act_mark else []) + [(p5_int, v_role), *rst_part, *eta_part]
-                    if pwk_int is not None:
-                        t2 += [("·", "dim"), (pwk_int, v_role)]
+                    t2 = [(f"{short_name}{act_mark} ", lbl_role), (p5_1dp, v_role), *eta_part]
+                    if pwk_1dp is not None:
+                        t2 += [("∙", "dim"), (pwk_1dp, v_role)]
                     tiers.append(t2)
-                    # T1: 97%·29% (+eta if over)
                     t1 = ([(act_mark, lbl_role)] if act_mark else []) + [(p5_int, v_role)]
                     if pwk_int is not None:
-                        t1 += [("·", "dim"), (pwk_int, v_role)]
+                        t1 += [("∙", "dim"), (pwk_int, v_role)]
                     t1 += eta_part
                     tiers.append(t1)
-                    # T0: 97% (+eta if over)
                     tiers.append(([(act_mark, lbl_role)] if act_mark else []) + [(p5_int, v_role), *eta_part])
                 else:
                     # Inactive non-full pool: stays compact & dimmed
-                    t3 = [(f"{name} 5h ", "dim"), (p5_int, v_role), *eta_part]
-                    if pwk_int is not None:
-                        t3 += [(" · 7d ", "dim"), (pwk_int, v_role)]
+                    if wide_quota:
+                        t4 = [(f"{name} 5h ", "dim"), (p5_1dp, v_role), *eta_part]
+                        if pwk_1dp is not None:
+                            t4 += [(" ∙ W ", "dim"), (pwk_1dp, v_role)]
+                        tiers.append(t4)
+                    t3 = [(f"{name} ", "dim"), (p5_1dp, v_role), *eta_part]
+                    if pwk_1dp is not None:
+                        t3 += [("∙", "dim"), (pwk_1dp, v_role)]
                     tiers.append(t3)
                     t2 = [(f"{short_name} ", "dim"), (p5_int, v_role), *eta_part]
                     if pwk_int is not None:
-                        t2 += [("·", "dim"), (pwk_int, v_role)]
+                        t2 += [("∙", "dim"), (pwk_int, v_role)]
                     tiers.append(t2)
                     t1 = [(p5_int, v_role)]
                     if pwk_int is not None:
-                        t1 += [("·", "dim"), (pwk_int, v_role)]
+                        t1 += [("∙", "dim"), (pwk_int, v_role)]
                     tiers.append(t1)
                     tiers.append([(p5_int, v_role)])
                 _reg(cap_id, icon, tiers, slot, bold_val=is_active, trim_key=cap_id if is_active else f"{cap_id}_idle")
@@ -1132,8 +1130,8 @@ def _build_tiered_capsules(
             has_1h = sess_tok is not None and isinstance(tok1h, int) and tok1h > 0
             tiers = []
             if has_1h:
-                tiers.append([(L["session"], "lbl"), (b_full, "val"), (f" · 1h {cm.fmt_tokens(tok1h)}", "dim")])
-                tiers.append([(b_full, "val"), (f" · 1h:{cm.fmt_tokens(tok1h)}", "dim")])
+                tiers.append([(L["session"], "lbl"), (b_full, "val"), (f" ∙ 1h {cm.fmt_tokens(tok1h)}", "dim")])
+                tiers.append([(b_full, "val"), (f" ∙ 1h:{cm.fmt_tokens(tok1h)}", "dim")])
                 tiers.append([(b_tight, "val"), (f" 1h:{cm.fmt_tokens(tok1h)}", "dim")])
             else:
                 tiers.append([(L["session"], "lbl"), (b_full, "val")])
@@ -1145,8 +1143,8 @@ def _build_tiered_capsules(
             gc = usage.get("gcp_count") or 0
             if pc is not None:
                 _reg("sessions", IC["sessions"], [
-                    [(L["sess"], "lbl"), (f"{pc}·{gc}", "val")],
-                    [(f"{pc}·{gc}", "val")],
+                    [(L["sess"], "lbl"), (f"{pc}∙{gc}", "val")],
+                    [(f"{pc}∙{gc}", "val")],
                 ], "base")
 
     # 6. Pure-stdin Agent Approval / Error (elevated to alert strip) & Orchestrator badge
@@ -1282,7 +1280,8 @@ def _render_pill(
     lbl_rgb = pal["lbl"]
     dim_rgb = pal["dim"]
     warn_rgb = pal["warn"][1]
-    icon_rgb = acc_rgb if slot in ("warn", "alert", "idle", "muted") else pal["icons"].get(cap["cap_id"], acc_rgb)
+    # Keep true brand icon color even when quota pool is idle (e.g. Claude '✻' stays warm orange!)
+    icon_rgb = acc_rgb if slot in ("warn", "alert", "muted") else pal["icons"].get(cap["cap_id"], acc_rgb)
     bold_pfx = "1;" if (cap.get("bold_val") and slot not in ("idle", "muted")) else ""
 
     use_bg = style in ("pill_flat", "pill_round", "capsule", "powerline", "pill")
@@ -1383,21 +1382,32 @@ def render_statusline(
     row_colors = cfg.get("row_colors") if isinstance(cfg.get("row_colors"), list) and cfg.get("row_colors") else ["blue"]
     cap_cols = cfg.get("capsule_colors") if isinstance(cfg.get("capsule_colors"), dict) else {}
     top_gap = bool(cfg.get("top_gap", False))
-    line_gap = bool(cfg.get("line_gap", False))
+    lg_raw = cfg.get("line_gap", "blank")
+    if isinstance(lg_raw, bool):
+        line_gap = "blank" if lg_raw else "none"
+    else:
+        lg_s = str(lg_raw or "none").strip().lower()
+        line_gap = "blank" if lg_s in ("blank", "on") else ("rule" if lg_s == "rule" else "none")
     mobile_rows = str(cfg.get("mobile_rows") or "2")
 
     term_cols = _resolve_term_width(payload, cfg, active_env)
-    eff_cols = max(20, term_cols - 2)
     t_path = _resolve_transcript_path(payload, active_env, home)
 
-    if eff_cols < 56 and has_tc and narrow_cfg in ("pill_flat", "pill_round", "clean", "outline", "capsule"):
+    if term_cols < 58 and has_tc and narrow_cfg in ("pill_flat", "pill_round", "stream", "clean", "outline", "capsule"):
         render_style = narrow_cfg
     else:
         render_style = eff_style
 
+    is_stream_style = render_style in ("stream", "clean")
+    # Align cleanly with agy native header ('? for shortcuts ... high' spans cols 1..term_cols-2):
+    # - Borderless stream/clean: 1-space left inset + inner width (term_cols - 2) -> lands exactly on col 1..term_cols-2
+    # - Pill styles: pill's own 1-space bg padding sits at col 0 (icon at col 1), right pill edge at term_cols-2 (width = term_cols - 1)
+    left_inset = " " if (is_stream_style or render_style == "minimal") and term_cols >= 24 else ""
+    eff_cols = max(20, term_cols - 2) if left_inset else max(20, term_cols - 1)
+
     caps, stdin_alerts = _build_tiered_capsules(
         payload, usage, cfg, active_env,
-        now_ts=now, is_gcp_mode=is_gcp_mode, cache_dir=c_dir,
+        now_ts=now, eff_cols=eff_cols, is_gcp_mode=is_gcp_mode, cache_dir=c_dir,
         t_path=t_path, has_tc=has_tc, style=render_style,
     )
     if not caps and not stdin_alerts:
@@ -1408,7 +1418,13 @@ def render_statusline(
         return [caps[i] for i in ids if i in caps]
 
     row_specs: list[tuple[list[dict], list[dict]]] = []
-    if eff_cols < 46 and mobile_rows == "3":
+    if is_stream_style and eff_cols >= 112:
+        # Scheme 2 wide desktop: crisp single-line Telemetry Stream
+        left_all = _pick("context", "cache", *(["gcp", "gcp_burn"] if is_gcp_mode else ["gemini", "claude"]))
+        if "orch" in caps:
+            left_all.append(caps["orch"])
+        row_specs.append((left_all, _pick("speed", "sessions")))
+    elif eff_cols < 46 and mobile_rows == "3":
         row_specs.append((_pick("context"), _pick("speed")))
         row_specs.append((_pick("cache"), _pick("sessions")))
         if is_gcp_mode:
@@ -1434,8 +1450,9 @@ def render_statusline(
         sep_str = " | " if eff_cols >= 50 else " "
         sep_w = cm.disp_width(sep_str)
         sep_ansi = sep_str
-    elif render_style == "clean":
-        sep_str = " │ " if eff_cols >= 50 else " · "
+    elif is_stream_style:
+        # Strict 1-cell ASCII '|' (eaw=Na) avoids zh_CN.UTF-8 2-cell width drift!
+        sep_str = " | " if eff_cols >= 44 else " ∙ "
         sep_w = cm.disp_width(sep_str)
         sep_ansi = f"\x1b[0;38;2;{pal['sep']}m{sep_str}{RST}"
     else:
@@ -1462,16 +1479,18 @@ def render_statusline(
         r_str = sep_ansi.join(r_segs)
         if l_str and r_str:
             gap = max(1, eff_cols - l_w - r_w)
-            rendered_rows.append(f"{l_str}{' ' * gap}{r_str}")
+            rendered_rows.append(f"{left_inset}{l_str}{' ' * gap}{r_str}")
         elif l_str:
-            rendered_rows.append(l_str)
+            rendered_rows.append(f"{left_inset}{l_str}")
         elif r_str:
-            rendered_rows.append(r_str)
+            rendered_rows.append(f"{left_inset}{r_str}")
 
-    top_rule = f"\x1b[38;2;{pal['sep']}m{'─' * eff_cols}{RST}" if has_tc else ("-" * eff_cols)
-    mid_rule = f"\x1b[38;2;{pal['sep']}m{'╌' * eff_cols}{RST}" if has_tc else ("-" * eff_cols)
+    top_rule = f"{left_inset}\x1b[38;2;{pal['sep']}m{'─' * eff_cols}{RST}" if has_tc else f"{left_inset}{'-' * eff_cols}"
+    mid_rule = f"{left_inset}\x1b[38;2;{pal['sep']}m{'╌' * eff_cols}{RST}" if has_tc else f"{left_inset}{'-' * eff_cols}"
 
-    if line_gap and len(rendered_rows) > 1:
+    if line_gap == "blank" and len(rendered_rows) > 1:
+        body = "\n\n".join(rendered_rows)
+    elif line_gap == "rule" and len(rendered_rows) > 1:
         body = f"\n{mid_rule}\n".join(rendered_rows)
     else:
         body = "\n".join(rendered_rows)
@@ -1520,9 +1539,9 @@ def render_statusline(
                         a_rendered.append(f"\x1b[0;48;2;{abg};1;38;2;{afg}m {txt} {RST}")
                     else:
                         a_rendered.append(f"\x1b[0;1;38;2;{afg}m[{txt}]{RST}")
-                out_lines.append(" ".join(a_rendered))
+                out_lines.append(left_inset + " ".join(a_rendered))
             else:
-                out_lines.append(" ".join(
+                out_lines.append(left_inset + " ".join(
                     f"\x1b[1;{'31' if lv == 'alert' else ('33' if lv == 'warn' else '36')}m[{txt}]{RST}"
                     for lv, txt in a_items
                 ))

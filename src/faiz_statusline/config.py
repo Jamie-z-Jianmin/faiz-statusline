@@ -18,10 +18,12 @@ MODULE_KEYS = ("context", "cache", "speed", "quota", "sessions")
 CAPSULE_COLOR_KEYS = ("context", "cache", "speed", "gemini", "claude", "gcp", "sessions", "agent")
 VALID_CAPSULE_COLOR_TOKENS = ("auto", "blue", "green", "yellow", "red", "slate", "muted")
 VALID_LANGUAGES = ("en", "zh")
-VALID_STYLES = ("pill_flat", "pill_round", "clean", "outline", "capsule", "ghost", "powerline", "pill", "minimal")
-VALID_NARROW_STYLES = ("auto", "pill_flat", "pill_round", "clean", "outline", "capsule")
+VALID_STYLES = ("pill_flat", "pill_round", "stream", "clean", "outline", "capsule", "ghost", "powerline", "pill", "minimal")
+VALID_NARROW_STYLES = ("auto", "pill_flat", "pill_round", "stream", "clean", "outline", "capsule")
 VALID_ICONS = ("unicode", "nerd", "ascii")
 VALID_MOBILE_ROWS = ("2", "3")
+VALID_LINE_GAPS = ("none", "blank", "rule")
+VALID_PRESETS = ("pills", "stream")
 VALID_INDICATORS = ("ring", "bar", "none")
 VALID_SECONDARY_METRICS = ("burn", "sessions")
 VALID_THEMES = (
@@ -53,12 +55,29 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "quota_precision": "exact",
     "row_colors": ["blue", "blue", "blue", "blue"],
     "top_gap": False,
-    "line_gap": False,
+    "line_gap": "blank",
     "auto_wrap": True,
     "max_width": 0,
     "compaction_limit": 0,
     "modules": {k: True for k in MODULE_KEYS},
     "capsule_colors": {k: "auto" for k in CAPSULE_COLOR_KEYS},
+}
+
+PRESET_OVERRIDES: dict[str, dict[str, Any]] = {
+    "pills": {
+        "style": "pill_flat",
+        "line_gap": "blank",
+        "top_gap": False,
+        "theme": "google",
+        "color_mode": "semantic",
+    },
+    "stream": {
+        "style": "stream",
+        "line_gap": "none",
+        "top_gap": False,
+        "theme": "google",
+        "color_mode": "semantic",
+    },
 }
 
 
@@ -107,9 +126,21 @@ def normalize_config(raw: dict[str, Any]) -> dict[str, Any]:
         if val in valid:
             cfg[key] = val
 
-    for bkey in ("top_gap", "line_gap", "auto_wrap"):
+    for bkey in ("top_gap", "auto_wrap"):
         if isinstance(raw.get(bkey), bool):
             cfg[bkey] = raw[bkey]
+
+    lg_raw = raw.get("line_gap")
+    if isinstance(lg_raw, bool):
+        cfg["line_gap"] = "blank" if lg_raw else "none"
+    elif isinstance(lg_raw, str):
+        lg_s = lg_raw.strip().lower()
+        if lg_s in VALID_LINE_GAPS:
+            cfg["line_gap"] = lg_s
+        elif lg_s == "on":
+            cfg["line_gap"] = "blank"
+        elif lg_s == "off":
+            cfg["line_gap"] = "none"
 
     for ikey in ("max_width", "compaction_limit"):
         v = raw.get(ikey)
